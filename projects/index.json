@@ -1,46 +1,9 @@
 {
-  "generatedAt": "2026-12-27T05:14:47Z",
+  "generatedAt": "2026-12-27T05:18:54Z",
   "repo": {
     "owner": "kenmiltonpanedatamog",
     "name": "Website1.0",
     "branch": "main"
   },
-  "projects": [
-    {
-      "slug": "2026-12-27-website-1-0",
-      "file": "projects/2026-12-27-website-1-0.md",
-      "title": "Website 1.0",
-      "date": "2026-12-27",
-      "lastEdited": "2026-12-27T13:07:46+08:00",
-      "lastEditedSource": "git",
-      "lastCommit": "2452656",
-      "summary": "This personal site — vanilla HTML/CSS/JS, Obsidian Dark theme, GitHub-synced essays & project write-ups, pinboard, and local studio editor.",
-      "wordCount": 150,
-      "link": "https://github.com/kenmiltonpanedatamog/Website1.0"
-    },
-    {
-      "slug": "2026-12-25-quicknote",
-      "file": "projects/2026-12-25-quicknote.md",
-      "title": "QuickNote",
-      "date": "2026-12-25",
-      "lastEdited": "2026-12-27T13:07:46+08:00",
-      "lastEditedSource": "git",
-      "lastCommit": "2452656",
-      "summary": "Fast, Wayland-native GTK4 scratchpad for capturing thoughts straight to Markdown.",
-      "wordCount": 130,
-      "link": "https://github.com/kenmiltonpanedatamog/QuickNote"
-    },
-    {
-      "slug": "2026-12-20-drivesync",
-      "file": "projects/2026-12-20-drivesync.md",
-      "title": "DriveSync",
-      "date": "2026-12-20",
-      "lastEdited": "2026-12-27T13:07:46+08:00",
-      "lastEditedSource": "git",
-      "lastCommit": "2452656",
-      "summary": "Lightweight local-first sync utility for keeping personal files tidy across machines.",
-      "wordCount": 80,
-      "link": "https://github.com/kenmiltonpanedatamog/DriveSync"
-    }
-  ]
+  "projects": []
 }
