@@ -271,15 +271,20 @@ a:hover {
 }
 
 .side-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.75rem;
-  margin-block-start: 0.5rem;
+  margin-block-start: 0.65rem;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
 
+.side-nav__list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
 .side-nav a {
+  display: inline-block;
   color: var(--text-faint);
   position: relative;
 }
