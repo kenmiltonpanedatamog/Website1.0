@@ -6,7 +6,7 @@ summary: Markdown quick note composer
 ---
 
 ![](assets/uploads/20261227-145440-screenshot_20261227_145420.png)
-![Screenshot 20261227 145613](assets/uploads/20261227-145634-screenshot_20261227_145613.png)
+![](assets/uploads/20261227-145634-screenshot_20261227_145613.png)
 ## The idea
 I built this app because I wanted a fast way to take notes when ideas arrive. Since I work with [Obsidian](https://obsidian.md/) heavily, I wanted it to be integrated so well that it feels like a first-party feature. The theme and design even replicates Obsidian's.
 
