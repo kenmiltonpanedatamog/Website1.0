@@ -1,6 +1,6 @@
 /**
- * Shared Site Utilities: data loading, date formatting, universal link icon pills,
- * consistent multi-orientation Bio image framing, shared list renderers, and lightbox.
+ * Shared Site Utilities: DOM builder, data loading, formatters, universal link icon pills,
+ * bio/image framing, shared collection list renderers, pin cards, native lightbox, and shell boot.
  */
 (function (global) {
   'use strict';
@@ -11,28 +11,45 @@
     '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>' +
     '</svg>';
 
-  async function loadSiteConfig() {
-    const res = await fetch('data/site.json');
-    if (!res.ok) throw new Error(`Failed to load data/site.json (${res.status})`);
+  const ALLOWED_PIN_TYPES = new Set(['note', 'link', 'image']);
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [key, val] of Object.entries(attrs)) {
+        if (val === undefined || val === null) continue;
+        if (key === 'class') node.className = val;
+        else if (key === 'dataset' && typeof val === 'object') Object.assign(node.dataset, val);
+        else if (key === 'html') node.innerHTML = val;
+        else if (key.startsWith('on') && typeof val === 'function') node.addEventListener(key.slice(2), val);
+        else if (key in node && key !== 'list' && key !== 'type' && key !== 'role') node[key] = val;
+        else if (val !== false) node.setAttribute(key, val === true ? '' : String(val));
+      }
+    }
+    for (const child of children.flat()) {
+      if (child === undefined || child === null || child === false) continue;
+      node.append(typeof child === 'string' ? document.createTextNode(child) : child);
+    }
+    return node;
+  }
+
+  async function fetchJson(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Failed to load ${url} (${res.status})`);
     return res.json();
   }
 
-  async function loadPins() {
-    const res = await fetch('data/pins.json');
-    if (!res.ok) throw new Error(`Failed to load data/pins.json (${res.status})`);
-    return res.json();
-  }
+  const loadSiteConfig = () => fetchJson('data/site.json');
+  const loadPins = () => fetchJson('data/pins.json');
 
   function formatMonthYear(dateStr) {
     const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return String(dateStr || '');
-    return `${m[2]}.${m[1]}`;
+    return m ? `${m[2]}.${m[1]}` : String(dateStr || '');
   }
 
   function formatDateDot(dateStr) {
     const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return String(dateStr || '');
-    return `${m[2]}.${m[3]}.${m[1]}`;
+    return m ? `${m[2]}.${m[3]}.${m[1]}` : String(dateStr || '');
   }
 
   function formatTimestamp(isoStr) {
@@ -48,29 +65,32 @@
     }).format(d);
   }
 
+  function formatDisplayUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      const path = u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '');
+      return `${u.host}${path}`;
+    } catch {
+      return String(rawUrl || '');
+    }
+  }
+
   /**
-   * Renders a bio paragraph where EVERY link displays the universal link icon
-   * regardless of link destination or legacy `|icon` suffix.
+   * Renders a bio paragraph where EVERY Markdown link displays the universal link icon.
    */
   function renderBioParagraph(text) {
-    const esc = global.ObsidianMarkdown.escapeHtml;
-    const safeUrl = global.ObsidianMarkdown.sanitizeUrl;
+    const { escapeHtml: esc, sanitizeUrl } = global.ObsidianMarkdown;
     const parts = [];
     const regex = /\[([^\]]+)\]\(([^)\s]+)\)/g;
     let lastIndex = 0;
     let match;
 
     while ((match = regex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        parts.push(esc(text.slice(lastIndex, match.index)));
-      }
+      if (match.index > lastIndex) parts.push(esc(text.slice(lastIndex, match.index)));
       const label = esc(match[1]);
-      const rawTarget = match[2];
-      const urlPart = rawTarget.split('|')[0];
-      const href = esc(safeUrl(urlPart));
-      const isExternal = /^https?:\/\//i.test(urlPart);
-      const extAttrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
-
+      const urlPart = match[2].split('|')[0];
+      const href = esc(sanitizeUrl(urlPart));
+      const extAttrs = /^https?:\/\//i.test(urlPart) ? ' target="_blank" rel="noopener noreferrer"' : '';
       parts.push(
         `<a class="inline-pill" href="${href}"${extAttrs}>` +
           `<span class="inline-pill__icon" aria-hidden="true">${LINK_ICON_SVG}</span>` +
@@ -80,75 +100,111 @@
       lastIndex = regex.lastIndex;
     }
 
-    if (lastIndex < text.length) {
-      parts.push(esc(text.slice(lastIndex)));
-    }
+    if (lastIndex < text.length) parts.push(esc(text.slice(lastIndex)));
     return parts.join('');
   }
 
   /**
    * Creates a consistent bio image card supporting landscape, portrait, and square images.
-   * Detects natural image aspect ratio on load so every frame stays uniform in height
-   * without awkward cropping or distortion.
    */
   function createBioImageFigure(imgItem, onImageClick) {
-    const figure = document.createElement('figure');
-    figure.className = 'bio-figure';
-    figure.dataset.orientation = 'landscape';
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'bio-figure__btn';
-    btn.setAttribute('aria-label', `Inspect image: ${imgItem.alt || imgItem.caption || 'Bio image'}`);
-
-    const img = document.createElement('img');
-    img.src = global.ObsidianMarkdown.sanitizeUrl(imgItem.src || '');
-    img.alt = imgItem.alt || imgItem.caption || 'Bio visual';
-    img.loading = 'lazy';
+    const figure = el('figure', { class: 'bio-figure', dataset: { orientation: 'landscape' } });
+    const img = el('img', {
+      src: global.ObsidianMarkdown.sanitizeUrl(imgItem.src || ''),
+      alt: imgItem.alt || imgItem.caption || 'Bio visual',
+      loading: 'lazy',
+    });
 
     function classifyOrientation() {
-      const w = img.naturalWidth || 0;
-      const h = img.naturalHeight || 0;
+      const { naturalWidth: w, naturalHeight: h } = img;
       if (!w || !h) return;
       const ratio = w / h;
-      if (ratio >= 0.88 && ratio <= 1.14) {
-        figure.dataset.orientation = 'square';
-      } else if (ratio < 0.88) {
-        figure.dataset.orientation = 'portrait';
-      } else {
-        figure.dataset.orientation = 'landscape';
-      }
+      figure.dataset.orientation = ratio >= 0.88 && ratio <= 1.14 ? 'square' : ratio < 0.88 ? 'portrait' : 'landscape';
     }
-
     img.addEventListener('load', classifyOrientation);
     if (img.complete) classifyOrientation();
 
-    btn.appendChild(img);
-    if (typeof onImageClick === 'function') {
-      btn.addEventListener('click', () =>
-        onImageClick({
-          title: imgItem.alt || imgItem.caption || 'Image',
-          image: imgItem.src,
-          body: imgItem.caption || '',
-        })
-      );
-    }
-    figure.appendChild(btn);
-
-    if (imgItem.caption) {
-      const cap = document.createElement('figcaption');
-      cap.className = 'bio-figure__caption';
-      cap.textContent = imgItem.caption;
-      figure.appendChild(cap);
-    }
-
+    const btn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'bio-figure__btn',
+        'aria-label': `Inspect image: ${imgItem.alt || imgItem.caption || 'Bio image'}`,
+        onclick:
+          typeof onImageClick === 'function'
+            ? () => onImageClick({ title: imgItem.alt || imgItem.caption || 'Image', image: imgItem.src, body: imgItem.caption || '' })
+            : undefined,
+      },
+      img
+    );
+    figure.append(btn);
+    if (imgItem.caption) figure.append(el('figcaption', { class: 'bio-figure__caption' }, imgItem.caption));
     return figure;
   }
 
   /**
-   * Renders Identity (left rail) and Bio (right column) identically across
-   * index.html, essays.html, projects.html, and pinboard.html.
+   * Renders bio paragraphs, bio images gallery, and optional social links into `bioEl`.
+   * Shared by public pages and the local Studio live bio preview.
    */
+  function renderBioContent(bioEl, site, options) {
+    if (!bioEl || !site) return;
+    const opts = options || {};
+    const resolveUrl = typeof opts.resolveUrl === 'function' ? opts.resolveUrl : (u) => u;
+    const nodes = [];
+    const inlineImages = [];
+
+    for (const rawPara of site.bio || []) {
+      const trimmed = String(rawPara || '').trim();
+      if (!trimmed) continue;
+      const imgOnly = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+      if (imgOnly) {
+        inlineImages.push({ alt: imgOnly[1], src: imgOnly[2], caption: imgOnly[1] });
+        continue;
+      }
+      nodes.push(el('p', { html: renderBioParagraph(trimmed) }));
+    }
+
+    const allBioImages = [
+      ...(Array.isArray(site.bioImages) ? site.bioImages.filter((i) => i && i.src && String(i.src).trim()) : []),
+      ...inlineImages,
+    ];
+    if (allBioImages.length > 0) {
+      nodes.push(
+        el(
+          'div',
+          { class: 'bio-gallery', 'aria-label': opts.galleryLabel || 'Bio images' },
+          allBioImages.map((item) =>
+            createBioImageFigure(
+              { src: resolveUrl(item.src), alt: item.alt || '', caption: item.caption || '' },
+              opts.onImageClick
+            )
+          )
+        )
+      );
+    }
+
+    if (opts.includeSocials !== false && Array.isArray(site.socials) && site.socials.length > 0) {
+      const links = site.socials
+        .filter((s) => s && s.label && s.url)
+        .map((s) => {
+          const isExternal = /^https?:\/\//i.test(s.url);
+          return el('a', {
+            href: global.ObsidianMarkdown.sanitizeUrl(s.url),
+            target: isExternal ? '_blank' : undefined,
+            rel: isExternal ? 'noopener noreferrer' : undefined,
+            html: `${LINK_ICON_SVG}<span>${global.ObsidianMarkdown.escapeHtml(s.label)}</span>`,
+          });
+        });
+      if (links.length > 0) nodes.push(el('div', { class: 'bio-socials' }, links));
+    }
+
+    if (nodes.length === 0 && opts.emptyHtml) {
+      bioEl.innerHTML = opts.emptyHtml;
+    } else {
+      bioEl.replaceChildren(...nodes);
+    }
+  }
+
   function renderIdentityAndBio(site, lightbox) {
     const nameEl = document.getElementById('site-name');
     const subEl = document.getElementById('site-subtitle');
@@ -156,8 +212,7 @@
 
     if (nameEl) {
       const link = nameEl.querySelector('a');
-      if (link) link.textContent = site.name || 'Ken';
-      else nameEl.textContent = site.name || 'Ken';
+      (link || nameEl).textContent = site.name || 'Ken';
     }
     if (subEl) subEl.textContent = site.subtitle || '';
     if (avatarEl) {
@@ -170,254 +225,136 @@
       }
     }
 
-    const bioEl = document.getElementById('bio-content');
-    if (!bioEl) return;
-    bioEl.innerHTML = '';
-
-    const inlineImages = [];
-    for (const rawPara of site.bio || []) {
-      const trimmed = String(rawPara || '').trim();
-      if (!trimmed) continue;
-      // Support standalone Markdown image lines ![alt](src) inside bio paragraphs too
-      const imgOnly = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
-      if (imgOnly) {
-        inlineImages.push({ alt: imgOnly[1], src: imgOnly[2], caption: imgOnly[1] });
-        continue;
-      }
-      const p = document.createElement('p');
-      p.innerHTML = renderBioParagraph(trimmed);
-      bioEl.appendChild(p);
-    }
-
-    const allBioImages = [
-      ...(Array.isArray(site.bioImages) ? site.bioImages.filter((i) => i && i.src) : []),
-      ...inlineImages,
-    ];
-    if (allBioImages.length > 0) {
-      const gallery = document.createElement('div');
-      gallery.className = 'bio-gallery';
-      gallery.setAttribute('aria-label', 'Bio images');
-      for (const imgItem of allBioImages) {
-        gallery.appendChild(createBioImageFigure(imgItem, (payload) => lightbox && lightbox.open(payload)));
-      }
-      bioEl.appendChild(gallery);
-    }
-
-    if (Array.isArray(site.socials) && site.socials.length > 0) {
-      const nav = document.createElement('div');
-      nav.className = 'bio-socials';
-      for (const s of site.socials) {
-        if (!s || !s.label || !s.url) continue;
-        const a = document.createElement('a');
-        a.href = global.ObsidianMarkdown.sanitizeUrl(s.url);
-        if (/^https?:\/\//i.test(s.url)) {
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-        }
-        a.innerHTML = `${LINK_ICON_SVG}<span>${global.ObsidianMarkdown.escapeHtml(s.label)}</span>`;
-        nav.appendChild(a);
-      }
-      if (nav.children.length > 0) bioEl.appendChild(nav);
-    }
+    renderBioContent(document.getElementById('bio-content'), site, {
+      onImageClick: lightbox ? (payload) => lightbox.open(payload) : undefined,
+      includeSocials: true,
+    });
   }
 
-  /**
-   * Renders Tercek-style Essays list (optional limit for homepage preview).
-   */
+  function renderLeaderList(listEl, items, options) {
+    if (!listEl) return;
+    const { hrefBase, itemClass, emptyText, showSummary, limit } = options;
+    const slice = Array.isArray(items)
+      ? (typeof limit === 'number' && limit > 0 ? items.slice(0, limit) : items)
+      : [];
+
+    if (slice.length === 0) {
+      listEl.replaceChildren(el('li', { class: 'status-box' }, emptyText));
+      return;
+    }
+
+    const nodes = slice.map((item) => {
+      const a = el(
+        'a',
+        {
+          class: 'leader-link',
+          href: `${hrefBase}?slug=${encodeURIComponent(item.slug)}`,
+          title: item.lastEdited ? `Published ${item.date} · Last edited ${formatTimestamp(item.lastEdited)}` : undefined,
+        },
+        el('span', { class: 'leader-title' }, item.title),
+        el('span', { class: 'leader-dash', 'aria-hidden': 'true' }),
+        el('time', { class: 'leader-date', datetime: item.date || '' }, formatMonthYear(item.date))
+      );
+      const summaryNode = showSummary && item.summary ? el('p', { class: 'project-desc' }, item.summary) : null;
+      return el('li', { class: itemClass }, a, summaryNode);
+    });
+    listEl.replaceChildren(...nodes);
+  }
+
   function renderEssaysList(listEl, essays, limit) {
-    if (!listEl) return;
-    listEl.innerHTML = '';
-
-    const items = typeof limit === 'number' && limit > 0 ? essays.slice(0, limit) : essays;
-    if (items.length === 0) {
-      listEl.innerHTML = '<li class="status-box">No essays published yet.</li>';
-      return;
-    }
-
-    for (const essay of items) {
-      const li = document.createElement('li');
-      li.className = 'leader-item';
-
-      const a = document.createElement('a');
-      a.className = 'leader-link';
-      a.href = `essay.html?slug=${encodeURIComponent(essay.slug)}`;
-      if (essay.lastEdited) {
-        a.title = `Published ${essay.date} · Last edited ${formatTimestamp(essay.lastEdited)}`;
-      }
-
-      const titleSpan = document.createElement('span');
-      titleSpan.className = 'leader-title';
-      titleSpan.textContent = essay.title;
-
-      const dashSpan = document.createElement('span');
-      dashSpan.className = 'leader-dash';
-      dashSpan.setAttribute('aria-hidden', 'true');
-
-      const dateEl = document.createElement('time');
-      dateEl.className = 'leader-date';
-      dateEl.dateTime = essay.date;
-      dateEl.textContent = formatMonthYear(essay.date);
-
-      a.append(titleSpan, dashSpan, dateEl);
-      li.appendChild(a);
-      listEl.appendChild(li);
-    }
+    renderLeaderList(listEl, essays, {
+      hrefBase: 'essay.html',
+      itemClass: 'leader-item',
+      emptyText: 'No essays published yet.',
+      showSummary: false,
+      limit,
+    });
   }
 
-  /**
-   * Renders Tercek-style Projects list where clicking each project title opens
-   * project.html?slug=<slug> (identical to essays, with optional project link inside).
-   */
   function renderProjectsList(listEl, projects) {
-    if (!listEl) return;
-    listEl.innerHTML = '';
-
-    if (!Array.isArray(projects) || projects.length === 0) {
-      listEl.innerHTML = '<li class="status-box">No projects published yet.</li>';
-      return;
-    }
-
-    for (const proj of projects) {
-      const li = document.createElement('li');
-      li.className = 'project-item';
-
-      const a = document.createElement('a');
-      a.className = 'leader-link';
-      a.href = `project.html?slug=${encodeURIComponent(proj.slug)}`;
-      if (proj.lastEdited) {
-        a.title = `Published ${proj.date} · Last edited ${formatTimestamp(proj.lastEdited)}`;
-      }
-
-      const titleSpan = document.createElement('span');
-      titleSpan.className = 'leader-title';
-      titleSpan.textContent = proj.title;
-
-      const dashSpan = document.createElement('span');
-      dashSpan.className = 'leader-dash';
-      dashSpan.setAttribute('aria-hidden', 'true');
-
-      const dateEl = document.createElement('time');
-      dateEl.className = 'leader-date';
-      dateEl.dateTime = proj.date || '';
-      dateEl.textContent = formatMonthYear(proj.date);
-
-      a.append(titleSpan, dashSpan, dateEl);
-      li.appendChild(a);
-
-      if (proj.summary) {
-        const desc = document.createElement('p');
-        desc.className = 'project-desc';
-        desc.textContent = proj.summary;
-        li.appendChild(desc);
-      }
-
-      listEl.appendChild(li);
-    }
+    renderLeaderList(listEl, projects, {
+      hrefBase: 'project.html',
+      itemClass: 'project-item',
+      emptyText: 'No projects published yet.',
+      showSummary: true,
+    });
   }
 
   /**
    * Renders a Pinboard card (types strictly: note, link, image; no tags).
    */
   function createPinCardElement(pin, onImageClick) {
-    const allowedTypes = new Set(['note', 'link', 'image']);
-    const pinType = allowedTypes.has(pin.type) ? pin.type : 'note';
-
-    const article = document.createElement('article');
-    article.className = `pin-card pin-card--${pinType}`;
-
-    const head = document.createElement('div');
-    head.className = 'pin-card__head';
-
-    const badge = document.createElement('span');
-    badge.className = 'pin-type-badge';
-    badge.textContent = pinType;
-    head.appendChild(badge);
-
-    if (pin.date) {
-      const time = document.createElement('time');
-      time.dateTime = pin.date;
-      time.textContent = formatDateDot(pin.date);
-      head.appendChild(time);
-    }
-    article.appendChild(head);
+    const pinType = ALLOWED_PIN_TYPES.has(pin.type) ? pin.type : 'note';
+    const children = [
+      el(
+        'div',
+        { class: 'pin-card__head' },
+        el('span', { class: 'pin-type-badge' }, pinType),
+        pin.date ? el('time', { datetime: pin.date }, formatDateDot(pin.date)) : null
+      ),
+    ];
 
     if (pin.title) {
-      const h3 = document.createElement('h3');
-      h3.className = 'pin-card__title';
+      let titleContent = pin.title;
       if (pin.url) {
-        const a = document.createElement('a');
-        a.href = global.ObsidianMarkdown.sanitizeUrl(pin.url);
-        if (/^https?:\/\//i.test(pin.url)) {
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-        }
-        a.innerHTML =
-          `<span style="color: var(--accent-hover); display: inline-flex; flex-shrink: 0;">${LINK_ICON_SVG}</span>` +
-          `<span>${global.ObsidianMarkdown.escapeHtml(pin.title)}</span>`;
-        h3.appendChild(a);
-      } else {
-        h3.textContent = pin.title;
+        const isExt = /^https?:\/\//i.test(pin.url);
+        titleContent = el('a', {
+          href: global.ObsidianMarkdown.sanitizeUrl(pin.url),
+          target: isExt ? '_blank' : undefined,
+          rel: isExt ? 'noopener noreferrer' : undefined,
+          html:
+            `<span style="color: var(--accent-hover); display: inline-flex; flex-shrink: 0;">${LINK_ICON_SVG}</span>` +
+            `<span>${global.ObsidianMarkdown.escapeHtml(pin.title)}</span>`,
+        });
       }
-      article.appendChild(h3);
+      children.push(el('h3', { class: 'pin-card__title' }, titleContent));
     }
 
     if (pin.image) {
-      const mediaBtn = document.createElement('button');
-      mediaBtn.type = 'button';
-      mediaBtn.className = 'pin-card__media';
-      mediaBtn.setAttribute('aria-label', `Inspect image: ${pin.title || 'Pin image'}`);
-      const img = document.createElement('img');
-      img.src = global.ObsidianMarkdown.sanitizeUrl(pin.image);
-      img.alt = pin.title || 'Pinned visual';
-      img.loading = 'lazy';
-      mediaBtn.appendChild(img);
-      if (typeof onImageClick === 'function') {
-        mediaBtn.addEventListener('click', () => onImageClick(pin));
-      }
-      article.appendChild(mediaBtn);
+      children.push(
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'pin-card__media',
+            'aria-label': `Inspect image: ${pin.title || 'Pin image'}`,
+            onclick: typeof onImageClick === 'function' ? () => onImageClick(pin) : undefined,
+          },
+          el('img', {
+            src: global.ObsidianMarkdown.sanitizeUrl(pin.image),
+            alt: pin.title || 'Pinned visual',
+            loading: 'lazy',
+          })
+        )
+      );
     }
 
-    if (pin.body) {
-      const p = document.createElement('p');
-      p.className = 'pin-card__body';
-      p.textContent = pin.body;
-      article.appendChild(p);
-    }
+    if (pin.body) children.push(el('p', { class: 'pin-card__body' }, pin.body));
+    if (pin.source) children.push(el('div', { class: 'pin-card__source' }, pin.source));
 
-    if (pin.source) {
-      const src = document.createElement('div');
-      src.className = 'pin-card__source';
-      src.textContent = pin.source;
-      article.appendChild(src);
-    }
-
-    return article;
+    return el('article', { class: `pin-card pin-card--${pinType}` }, children);
   }
 
   /**
-   * Wire native <dialog class="lightbox" closedby="any"> with light-dismiss fallback
+   * Fallback light-dismiss for <dialog closedby="any"> in browsers lacking `closedBy`.
    */
+  function enableDialogLightDismiss(dialog, closeValue) {
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+    dialog.addEventListener('click', (e) => {
+      if (e.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      const inside = r.top <= e.clientY && e.clientY <= r.bottom && r.left <= e.clientX && e.clientX <= r.right;
+      if (!inside) dialog.close(closeValue !== undefined ? closeValue : '');
+    });
+  }
+
   function setupLightbox(dialog) {
     if (!dialog) return { open: () => {} };
-
     const titleEl = dialog.querySelector('[data-lightbox-title]');
     const imgEl = dialog.querySelector('[data-lightbox-img]');
     const capEl = dialog.querySelector('[data-lightbox-caption]');
 
-    if (!('closedBy' in HTMLDialogElement.prototype)) {
-      const isOutside = (e) => {
-        const r = dialog.getBoundingClientRect();
-        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-      };
-      let pressedOutside = false;
-      dialog.addEventListener('pointerdown', (e) => {
-        pressedOutside = isOutside(e);
-      });
-      dialog.addEventListener('pointerup', (e) => {
-        if (pressedOutside && isOutside(e)) dialog.close();
-      });
-    }
-
+    enableDialogLightDismiss(dialog, '');
     dialog.addEventListener('close', () => {
       dialog.returnValue = '';
     });
@@ -445,20 +382,46 @@
     }
   }
 
+  async function bootPublicShell(options) {
+    const { titlePrefix, lightbox } = options || {};
+    try {
+      const site = await loadSiteConfig();
+      const baseTitle = site.siteTitle || site.name || 'Personal Website';
+      document.title = titlePrefix ? `${titlePrefix} — ${baseTitle}` : baseTitle;
+      renderIdentityAndBio(site, lightbox);
+      renderFooter(site);
+      return site;
+    } catch (err) {
+      const bio = document.getElementById('bio-content');
+      if (bio) {
+        bio.replaceChildren(
+          el('div', { class: 'status-box status-box--error' }, `Could not load site configuration: ${err.message}`)
+        );
+      }
+      return null;
+    }
+  }
+
   global.SiteApp = {
     LINK_ICON_SVG,
+    ALLOWED_PIN_TYPES,
+    el,
     loadSiteConfig,
     loadPins,
     formatMonthYear,
     formatDateDot,
     formatTimestamp,
+    formatDisplayUrl,
     renderBioParagraph,
     createBioImageFigure,
+    renderBioContent,
     renderIdentityAndBio,
     renderEssaysList,
     renderProjectsList,
     createPinCardElement,
+    enableDialogLightDismiss,
     setupLightbox,
     renderFooter,
+    bootPublicShell,
   };
 })(window);

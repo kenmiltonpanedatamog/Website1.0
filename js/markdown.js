@@ -358,7 +358,7 @@
           `<div class="code-block">` +
             `<div class="code-block__bar"><span>${langLabel}</span>` +
             `<button type="button" class="code-copy-btn" data-copy-code="true">copy</button></div>` +
-            `<pre><code>${highlighted}</code></pre>` +
+            `<pre tabindex="0" role="region" aria-label="Code block (${langLabel})"><code>${highlighted}</code></pre>` +
           `</div>`
         );
         continue;
@@ -450,7 +450,7 @@
         const tbody = `<tbody>${rows
           .map((r) => `<tr>${headers.map((_, idx) => `<td>${renderInline(r[idx] || '', ctx)}</td>`).join('')}</tr>`)
           .join('')}</tbody>`;
-        htmlParts.push(`<div class="table-wrap"><table class="essay-table">${thead}${tbody}</table></div>`);
+        htmlParts.push(`<div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table class="essay-table">${thead}${tbody}</table></div>`);
         continue;
       }
 

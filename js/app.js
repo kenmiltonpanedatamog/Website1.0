@@ -1,0 +1,414 @@
+/**
+ * Unified Public Site Controller
+ * Drives index.html, essays.html, projects.html, pinboard.html, essay.html, and project.html
+ * via <body data-page="home|essays|projects|pinboard|essay|project">.
+ */
+(function () {
+  'use strict';
+
+  const HOME_ESSAYS_LIMIT = 10;
+  const FALLBACK_SITE = {
+    name: 'Ken',
+    github: {
+      owner: 'kenmiltonpanedatamog',
+      repo: 'Website1.0',
+      branch: 'main',
+      essaysPath: 'essays',
+      projectsPath: 'projects',
+    },
+  };
+
+  function statusNode(tag, text, isError) {
+    return window.SiteApp.el(tag, { class: isError ? 'status-box status-box--error' : 'status-box' }, text);
+  }
+
+  /* ------------------------------------------------------------------------
+     Home Page
+     ------------------------------------------------------------------------ */
+  async function initHome() {
+    const lightbox = window.SiteApp.setupLightbox(document.getElementById('pin-lightbox'));
+    const site = await window.SiteApp.bootPublicShell({ lightbox });
+    const gh = site && site.github;
+
+    await Promise.all([
+      (async () => {
+        const listEl = document.getElementById('essays-list');
+        try {
+          const res = await window.GitHubBlog.loadEssaysIndex(gh);
+          window.SiteApp.renderEssaysList(listEl, res.essays || [], HOME_ESSAYS_LIMIT);
+        } catch (err) {
+          if (listEl) listEl.replaceChildren(statusNode('li', `Could not load essays: ${err.message}`, true));
+        }
+      })(),
+      (async () => {
+        const listEl = document.getElementById('projects-list');
+        try {
+          const res = await window.GitHubBlog.loadProjectsIndex(gh);
+          window.SiteApp.renderProjectsList(listEl, res.projects || []);
+        } catch (err) {
+          if (listEl) listEl.replaceChildren(statusNode('li', `Could not load projects: ${err.message}`, true));
+        }
+      })(),
+      (async () => {
+        const gridEl = document.getElementById('pin-preview-grid');
+        if (!gridEl) return;
+        try {
+          const pins = await window.SiteApp.loadPins();
+          const homePins = (Array.isArray(pins) ? pins : []).filter((p) => Boolean(p.pinnedHome));
+          if (homePins.length === 0) {
+            gridEl.replaceChildren(statusNode('div', 'No pins are pinned to the homepage yet.', false));
+            return;
+          }
+          gridEl.replaceChildren(
+            ...homePins.map((pin) => window.SiteApp.createPinCardElement(pin, (p) => lightbox.open(p)))
+          );
+        } catch (err) {
+          gridEl.replaceChildren(statusNode('div', `Could not load pins: ${err.message}`, true));
+        }
+      })(),
+    ]);
+  }
+
+  /* ------------------------------------------------------------------------
+     Archive Pages (essays.html & projects.html)
+     ------------------------------------------------------------------------ */
+  async function initArchive(kind) {
+    const isProjects = kind === 'projects';
+    const titlePrefix = isProjects ? 'Projects' : 'Essays';
+    const singular = isProjects ? 'project' : 'essay';
+    const lightbox = window.SiteApp.setupLightbox(document.getElementById('pin-lightbox'));
+    const site = await window.SiteApp.bootPublicShell({ titlePrefix, lightbox });
+
+    const listEl = document.getElementById(`${kind}-list`);
+    const countEl = document.getElementById(`${kind}-count`);
+    try {
+      const res = await window.GitHubBlog.loadCollectionIndex(kind, site && site.github);
+      const items = res.items || [];
+      if (countEl) countEl.textContent = `${items.length} ${items.length === 1 ? singular : kind}`;
+      if (isProjects) window.SiteApp.renderProjectsList(listEl, items);
+      else window.SiteApp.renderEssaysList(listEl, items);
+    } catch (err) {
+      if (countEl) countEl.textContent = 'Unavailable';
+      if (listEl) listEl.replaceChildren(statusNode('li', `Could not load ${kind}: ${err.message}`, true));
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Pinboard Page (pinboard.html)
+     ------------------------------------------------------------------------ */
+  async function initPinboard() {
+    const lightbox = window.SiteApp.setupLightbox(document.getElementById('pin-lightbox'));
+    await window.SiteApp.bootPublicShell({ titlePrefix: 'Pinboard', lightbox });
+
+    const board = document.getElementById('pin-masonry');
+    const countEl = document.getElementById('pinboard-count');
+    let allPins = [];
+    let activeType = 'all';
+    let searchQuery = '';
+
+    function renderPins() {
+      if (!board) return;
+      const filtered = allPins.filter((pin) => {
+        if (activeType !== 'all' && pin.type !== activeType) return false;
+        if (searchQuery) {
+          const hay = `${pin.title || ''} ${pin.body || ''} ${pin.source || ''} ${pin.url || ''}`.toLowerCase();
+          if (!hay.includes(searchQuery)) return false;
+        }
+        return true;
+      });
+      if (countEl) countEl.textContent = `${filtered.length} of ${allPins.length} pins`;
+      if (filtered.length === 0) {
+        board.replaceChildren(statusNode('div', 'No pins match the current filter.', false));
+        return;
+      }
+      board.replaceChildren(
+        ...filtered.map((pin) => window.SiteApp.createPinCardElement(pin, (p) => lightbox.open(p)))
+      );
+    }
+
+    try {
+      const rawPins = await window.SiteApp.loadPins();
+      allPins = (Array.isArray(rawPins) ? rawPins : []).map((p) => ({
+        ...p,
+        type: window.SiteApp.ALLOWED_PIN_TYPES.has(p.type) ? p.type : 'note',
+      }));
+
+      const typeBtns = document.querySelectorAll('[data-pin-type]');
+      typeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeType = btn.dataset.pinType || 'all';
+          typeBtns.forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+          renderPins();
+        });
+      });
+
+      const searchInput = document.getElementById('pin-search');
+      if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+          searchQuery = (e.target.value || '').trim().toLowerCase();
+          renderPins();
+        });
+      }
+
+      renderPins();
+    } catch (err) {
+      if (board) board.replaceChildren(statusNode('div', `Could not load pins: ${err.message}`, true));
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Shared Reader Page (essay.html & project.html)
+     ------------------------------------------------------------------------ */
+  function getRequestedSlug() {
+    const fromQuery = new URLSearchParams(window.location.search).get('slug');
+    if (fromQuery) return fromQuery.trim();
+    if (window.location.hash.length > 1) {
+      try {
+        return decodeURIComponent(window.location.hash.slice(1)).trim();
+      } catch {
+        return window.location.hash.slice(1).trim();
+      }
+    }
+    return '';
+  }
+
+  async function initReader(kind) {
+    const isProject = kind === 'project';
+    const collection = isProject ? 'projects' : 'essays';
+    const label = isProject ? 'Project' : 'Essay';
+    const grid = document.getElementById(`${kind}-grid`);
+    const header = document.getElementById(`${kind}-header`);
+    const { el } = window.SiteApp;
+    const { escapeHtml: esc, sanitizeUrl } = window.ObsidianMarkdown;
+
+    let siteConfig = FALLBACK_SITE;
+    try {
+      siteConfig = await window.SiteApp.loadSiteConfig();
+      const backName = document.getElementById('back-owner-name');
+      if (backName && siteConfig.name) backName.textContent = siteConfig.name;
+      window.SiteApp.renderFooter(siteConfig);
+    } catch {
+      // Fallback defaults stay active
+    }
+
+    function renderMissing(message) {
+      const titleEl = document.getElementById(`${kind}-title`);
+      if (titleEl) titleEl.textContent = `${label} not found`;
+      grid.replaceChildren(header, statusNode('div', message, true));
+    }
+
+    function renderLastEdited(targetEl, iso, commitSha, source) {
+      if (!targetEl) return;
+      if (!iso) {
+        targetEl.textContent = 'Not committed yet';
+        return;
+      }
+      const formatted = window.SiteApp.formatTimestamp(iso);
+      const gh = siteConfig && siteConfig.github;
+      const timeEl = el('time', { datetime: iso }, formatted);
+      if (commitSha && gh && gh.owner && gh.repo) {
+        const commitUrl = `https://github.com/${gh.owner}/${gh.repo}/commit/${encodeURIComponent(commitSha)}`;
+        targetEl.replaceChildren(
+          timeEl,
+          ' (',
+          el(
+            'a',
+            {
+              href: commitUrl,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+              title: `GitHub commit (${source || 'git'})`,
+            },
+            commitSha
+          ),
+          ')'
+        );
+      } else {
+        targetEl.replaceChildren(timeEl);
+      }
+    }
+
+    const slug = getRequestedSlug();
+    if (!slug) {
+      renderMissing(`No ${kind} specified. Choose a ${kind} from the archive.`);
+      return;
+    }
+
+    let currentEntry = null;
+    try {
+      const [essaysRes, projectsRes] = await Promise.all([
+        window.GitHubBlog.loadEssaysIndex(siteConfig.github).catch((err) => {
+          if (!isProject) throw err;
+          return { essays: [] };
+        }),
+        window.GitHubBlog.loadProjectsIndex(siteConfig.github).catch((err) => {
+          if (isProject) throw err;
+          return { projects: [] };
+        }),
+      ]);
+
+      const allEssays = (essaysRes.essays || []).map((e) => ({ ...e, _kind: 'essay' }));
+      const allProjects = (projectsRes.projects || []).map((p) => ({ ...p, _kind: 'project' }));
+      const ownList = isProject ? allProjects : allEssays;
+
+      currentEntry = ownList.find((item) => item.slug === slug) || {
+        slug,
+        file: `${collection}/${slug}.md`,
+        title: slug,
+        date: '',
+        link: '',
+        lastEdited: '',
+        lastCommit: '',
+        _kind: kind,
+      };
+
+      const rawMarkdown = await window.GitHubBlog.loadMarkdownFile(currentEntry, collection, siteConfig.github);
+      const rendered = window.ObsidianMarkdown.render(rawMarkdown, {
+        essays: [...allEssays, ...allProjects],
+        resolveWikiHref: (target) =>
+          `${target._kind === 'project' ? 'project' : 'essay'}.html?slug=${encodeURIComponent(target.slug)}`,
+        skipFirstH1: true,
+      });
+
+      const title = rendered.meta.title || currentEntry.title || slug;
+      const date = rendered.meta.date || currentEntry.date || '';
+      const wordCount = rendered.wordCount || currentEntry.wordCount || 0;
+      const readMins = Math.max(1, Math.round(wordCount / 220));
+
+      document.title = `${title} — ${siteConfig.siteTitle || siteConfig.name || `${label}s`}`;
+
+      const titleEl = document.getElementById(`${kind}-title`);
+      const dateEl = document.getElementById(`${kind}-date`);
+      const editedEl = document.getElementById(`${kind}-last-edited`);
+      const readEl = document.getElementById(`${kind}-read-time`);
+
+      if (titleEl) titleEl.textContent = title;
+      if (dateEl) {
+        dateEl.textContent = date ? window.SiteApp.formatDateDot(date) : '—';
+        if (date) dateEl.setAttribute('datetime', date);
+      }
+      renderLastEdited(editedEl, currentEntry.lastEdited, currentEntry.lastCommit, currentEntry.lastEditedSource);
+      if (readEl) readEl.textContent = `${readMins} min read · ${wordCount} words`;
+
+      if (isProject) {
+        const projectLink = rendered.meta.link || rendered.meta.url || currentEntry.link || '';
+        const linkGroup = document.getElementById('project-link-group');
+        const linkEl = document.getElementById('project-link');
+        if (linkGroup && linkEl) {
+          if (projectLink) {
+            const safe = sanitizeUrl(projectLink);
+            linkGroup.hidden = false;
+            linkEl.href = safe;
+            if (/^https?:\/\//i.test(safe)) {
+              linkEl.target = '_blank';
+              linkEl.rel = 'noopener noreferrer';
+            }
+            linkEl.innerHTML = `${window.SiteApp.LINK_ICON_SVG}<span>${esc(window.SiteApp.formatDisplayUrl(projectLink))}</span>`;
+          } else {
+            linkGroup.hidden = true;
+          }
+        }
+      }
+
+      const template = document.createElement('template');
+      template.innerHTML = rendered.html;
+      grid.replaceChildren(header, template.content);
+      window.ObsidianMarkdown.wireCopyButtons(grid);
+
+      // Cross-collection backlinks (Linked Mentions)
+      const candidates = [
+        ...allEssays.filter((e) => isProject || e.slug !== currentEntry.slug),
+        ...allProjects.filter((p) => !isProject || p.slug !== currentEntry.slug),
+      ];
+      if (candidates.length > 0) {
+        const needles = [
+          title.toLowerCase(),
+          currentEntry.slug.toLowerCase(),
+          currentEntry.slug.replace(/^\d{4}-\d{2}-\d{2}-/, '').toLowerCase(),
+        ];
+        const linking = [];
+        await Promise.all(
+          candidates.map(async (other) => {
+            try {
+              const md = await window.GitHubBlog.loadMarkdownFile(
+                other,
+                other._kind === 'project' ? 'projects' : 'essays',
+                siteConfig.github
+              );
+              const matches = md.match(/\[\[([^\]]+)\]\]/g) || [];
+              if (matches.some((raw) => needles.includes(raw.slice(2, -2).split('|')[0].trim().toLowerCase()))) {
+                linking.push(other);
+              }
+            } catch {
+              // Ignore unreadable sibling
+            }
+          })
+        );
+
+        if (linking.length > 0) {
+          grid.append(
+            el(
+              'aside',
+              { class: 'backlinks-panel', 'aria-label': 'Linked mentions' },
+              el('div', { class: 'backlinks-panel__title' }, `Linked Mentions (${linking.length})`),
+              el(
+                'ul',
+                { class: 'leader-list' },
+                linking.map((item) =>
+                  el(
+                    'li',
+                    null,
+                    el(
+                      'a',
+                      {
+                        class: 'leader-link',
+                        href: `${item._kind === 'project' ? 'project' : 'essay'}.html?slug=${encodeURIComponent(item.slug)}`,
+                      },
+                      el('span', { class: 'leader-title' }, item.title),
+                      el('span', { class: 'leader-dash', 'aria-hidden': 'true' }),
+                      el('time', { class: 'leader-date', datetime: item.date || '' }, window.SiteApp.formatMonthYear(item.date))
+                    )
+                  )
+                )
+              )
+            )
+          );
+        }
+      }
+
+      const refreshBtn = document.getElementById('refresh-meta-btn');
+      if (refreshBtn) {
+        refreshBtn.addEventListener('click', async () => {
+          refreshBtn.disabled = true;
+          refreshBtn.textContent = 'Checking GitHub…';
+          try {
+            const live = await window.GitHubBlog.fetchLiveLastEdited(currentEntry.file, siteConfig.github);
+            if (live && live.lastEdited) {
+              renderLastEdited(editedEl, live.lastEdited, live.lastCommit, live.source);
+              refreshBtn.textContent = '✓ Synced from GitHub';
+            } else {
+              refreshBtn.textContent = 'No remote commits yet';
+            }
+          } catch {
+            refreshBtn.textContent = 'GitHub API unavailable';
+          } finally {
+            setTimeout(() => {
+              refreshBtn.disabled = false;
+              refreshBtn.textContent = '↻ Check GitHub metadata';
+            }, 2200);
+          }
+        });
+      }
+    } catch (err) {
+      renderMissing(`Could not load ${kind} "${slug}": ${err.message}`);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const page = document.body.dataset.page;
+    if (page === 'home') initHome();
+    else if (page === 'essays' || page === 'projects') initArchive(page);
+    else if (page === 'pinboard') initPinboard();
+    else if (page === 'essay' || page === 'project') initReader(page);
+  });
+})();

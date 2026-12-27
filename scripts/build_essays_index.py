@@ -20,13 +20,29 @@ PROJECTS_DIR = REPO_ROOT / "projects"
 PROJECTS_INDEX_PATH = PROJECTS_DIR / "index.json"
 SITE_CONFIG_PATH = REPO_ROOT / "data" / "site.json"
 
-# Backwards-compatible alias
-INDEX_PATH = ESSAYS_INDEX_PATH
-
 DEFAULT_REPO = {
     "owner": "kenmiltonpanedatamog",
     "name": "Website1.0",
     "branch": "main",
+}
+
+COLLECTIONS: dict[str, dict[str, Any]] = {
+    "essays": {
+        "dir": ESSAYS_DIR,
+        "index_path": ESSAYS_INDEX_PATH,
+        "prefix": "essays",
+        "list_key": "essays",
+        "label": "Essay",
+        "include_link": False,
+    },
+    "projects": {
+        "dir": PROJECTS_DIR,
+        "index_path": PROJECTS_INDEX_PATH,
+        "prefix": "projects",
+        "list_key": "projects",
+        "label": "Project",
+        "include_link": True,
+    },
 }
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -40,15 +56,24 @@ def load_repo_metadata() -> dict[str, str]:
             site_data = json.loads(SITE_CONFIG_PATH.read_text(encoding="utf-8"))
             gh = site_data.get("github")
             if isinstance(gh, dict):
-                if isinstance(gh.get("owner"), str) and gh["owner"].strip():
-                    repo["owner"] = gh["owner"].strip()
-                if isinstance(gh.get("repo"), str) and gh["repo"].strip():
-                    repo["name"] = gh["repo"].strip()
-                if isinstance(gh.get("branch"), str) and gh["branch"].strip():
-                    repo["branch"] = gh["branch"].strip()
+                for src_key, dst_key in (("owner", "owner"), ("repo", "name"), ("branch", "branch")):
+                    val = gh.get(src_key)
+                    if isinstance(val, str) and val.strip():
+                        repo[dst_key] = val.strip()
         except (OSError, json.JSONDecodeError):
             pass
     return repo
+
+
+def validate_date(date_val: Any) -> str:
+    if not isinstance(date_val, str) or not DATE_RE.match(date_val.strip()):
+        raise ValueError("A valid date in YYYY-MM-DD format is required.")
+    cleaned = date_val.strip()
+    try:
+        datetime.strptime(cleaned, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError(f"Invalid calendar date '{cleaned}'.") from exc
+    return cleaned
 
 
 def unquote_yaml_scalar(value: str) -> str:
@@ -56,15 +81,13 @@ def unquote_yaml_scalar(value: str) -> str:
     if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
         inner = value[1:-1]
         if value[0] == '"':
-            inner = (
+            return (
                 inner.replace(r"\"", '"')
                 .replace(r"\\", "\\")
                 .replace(r"\n", "\n")
                 .replace(r"\t", "\t")
             )
-        else:
-            inner = inner.replace("''", "'")
-        return inner
+        return inner.replace("''", "'")
     return value
 
 
@@ -80,27 +103,22 @@ def parse_inline_list(value: str) -> list[str]:
         if escaped:
             current.append(ch)
             escaped = False
-            continue
-        if quote:
+        elif quote:
             if ch == "\\" and quote == '"':
                 escaped = True
-                current.append(ch)
             elif ch == quote:
                 quote = None
-                current.append(ch)
-            else:
-                current.append(ch)
+            current.append(ch)
+        elif ch in ("'", '"'):
+            quote = ch
+            current.append(ch)
+        elif ch == ",":
+            token = unquote_yaml_scalar("".join(current))
+            if token:
+                items.append(token)
+            current = []
         else:
-            if ch in ("'", '"'):
-                quote = ch
-                current.append(ch)
-            elif ch == ",":
-                token = unquote_yaml_scalar("".join(current))
-                if token:
-                    items.append(token)
-                current = []
-            else:
-                current.append(ch)
+            current.append(ch)
     token = unquote_yaml_scalar("".join(current))
     if token:
         items.append(token)
@@ -108,25 +126,22 @@ def parse_inline_list(value: str) -> list[str]:
 
 
 def parse_yaml_frontmatter(raw_text: str) -> tuple[dict[str, Any], str]:
-    text = raw_text.lstrip("\ufeff")
-    lines = text.splitlines()
+    lines = raw_text.lstrip("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
         raise ValueError("Missing opening YAML frontmatter delimiter '---' on line 1")
 
-    end_idx: int | None = None
-    for idx in range(1, len(lines)):
-        if lines[idx].strip() in ("---", "..."):
-            end_idx = idx
-            break
-
+    end_idx = next(
+        (idx for idx in range(1, len(lines)) if lines[idx].strip() in ("---", "...")),
+        None,
+    )
     if end_idx is None:
         raise ValueError("Missing closing YAML frontmatter delimiter '---'")
 
     fm_lines = lines[1:end_idx]
     body = "\n".join(lines[end_idx + 1 :]).lstrip("\n")
-
     data: dict[str, Any] = {}
     i = 0
+
     while i < len(fm_lines):
         line = fm_lines[i]
         stripped = line.strip()
@@ -138,61 +153,54 @@ def parse_yaml_frontmatter(raw_text: str) -> tuple[dict[str, Any], str]:
         if not match:
             raise ValueError(f"Malformed frontmatter line: {line!r}")
 
-        key = match.group(1).strip()
-        raw_val = match.group(2).strip()
+        key, raw_val = match.group(1).strip(), match.group(2).strip()
 
         if raw_val == "":
             items: list[str] = []
             j = i + 1
             while j < len(fm_lines):
-                next_line = fm_lines[j]
-                next_stripped = next_line.strip()
-                if not next_stripped or next_stripped.startswith("#"):
+                nxt = fm_lines[j]
+                if not nxt.strip() or nxt.strip().startswith("#"):
                     j += 1
                     continue
-                list_match = re.match(r"^\s*-\s+(.*)$", next_line)
-                if list_match:
-                    token = unquote_yaml_scalar(list_match.group(1))
-                    if token:
-                        items.append(token)
-                    j += 1
-                else:
+                list_match = re.match(r"^\s*-\s+(.*)$", nxt)
+                if not list_match:
                     break
+                token = unquote_yaml_scalar(list_match.group(1))
+                if token:
+                    items.append(token)
+                j += 1
             data[key] = items if items else ""
             i = j
-            continue
-
-        if raw_val in ("|", ">", "|-", ">-"):
+        elif raw_val in ("|", ">", "|-", ">-"):
             block_lines: list[str] = []
             j = i + 1
             base_indent: int | None = None
             while j < len(fm_lines):
-                next_line = fm_lines[j]
-                if not next_line.strip():
+                nxt = fm_lines[j]
+                if not nxt.strip():
                     block_lines.append("")
                     j += 1
                     continue
-                indent = len(next_line) - len(next_line.lstrip(" "))
+                indent = len(nxt) - len(nxt.lstrip(" "))
                 if indent == 0:
                     break
                 if base_indent is None:
                     base_indent = indent
-                block_lines.append(next_line[min(indent, base_indent) :])
+                block_lines.append(nxt[min(indent, base_indent) :])
                 j += 1
-            joined = (
+            data[key] = (
                 " ".join(part.strip() for part in block_lines if part.strip())
                 if raw_val.startswith(">")
                 else "\n".join(block_lines).strip()
             )
-            data[key] = joined
             i = j
-            continue
-
-        if raw_val.startswith("[") and raw_val.endswith("]"):
+        elif raw_val.startswith("[") and raw_val.endswith("]"):
             data[key] = parse_inline_list(raw_val)
+            i += 1
         else:
             data[key] = unquote_yaml_scalar(raw_val)
-        i += 1
+            i += 1
 
     return data, body
 
@@ -201,22 +209,8 @@ def parse_bool(value: Any) -> bool:
     if isinstance(value, bool):
         return value
     if isinstance(value, str):
-        lowered = value.strip().lower()
-        if lowered in ("true", "yes", "1", "on"):
-            return True
-        if lowered in ("false", "no", "0", "off", ""):
-            return False
+        return value.strip().lower() in ("true", "yes", "1", "on")
     return False
-
-
-def parse_tags(value: Any) -> list[str]:
-    if value is None or value == "":
-        return []
-    if isinstance(value, list):
-        return [str(item).strip() for item in value if str(item).strip()]
-    if isinstance(value, str):
-        return [part.strip() for part in value.split(",") if part.strip()]
-    return []
 
 
 def strip_markdown(text: str) -> str:
@@ -233,22 +227,18 @@ def strip_markdown(text: str) -> str:
 
 
 def derive_summary(body: str, max_chars: int = 160) -> str:
-    cleaned = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
-    cleaned = re.sub(r"~~~.*?~~~", "", cleaned, flags=re.DOTALL)
-
-    paragraphs = re.split(r"\n\s*\n", cleaned)
-    for block in paragraphs:
+    cleaned = re.sub(r"(```|~~~).*?\1", "", body, flags=re.DOTALL)
+    for block in re.split(r"\n\s*\n", cleaned):
         lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
         if not lines:
             continue
         first = lines[0]
-        if first.startswith("#") or first.startswith(">") or first.startswith("|"):
-            continue
-        if re.match(r"^([-*_])\1{2,}$", first):
-            continue
-        if re.match(r"^\[\^[^\]]+\]:", first):
-            continue
-        if re.match(r"^[-*+]\s+", first) or re.match(r"^\d+\.\s+", first):
+        if (
+            first[0] in ("#", ">", "|")
+            or re.match(r"^([-*_])\1{2,}$", first)
+            or re.match(r"^\[\^[^\]]+\]:", first)
+            or re.match(r"^(?:[-*+]|\d+\.)\s+", first)
+        ):
             continue
         plain = strip_markdown(" ".join(lines))
         if not plain:
@@ -257,7 +247,6 @@ def derive_summary(body: str, max_chars: int = 160) -> str:
             return plain
         truncated = plain[: max_chars - 1].rsplit(" ", 1)[0].rstrip(" ,;:-")
         return f"{truncated}…"
-
     return ""
 
 
@@ -265,8 +254,7 @@ def count_words(body: str) -> int:
     cleaned = re.sub(r"```[^\n]*", "", body)
     cleaned = re.sub(r"<!--.*?-->", "", cleaned, flags=re.DOTALL)
     cleaned = re.sub(r"^\[\^[^\]]+\]:\s*", "", cleaned, flags=re.MULTILINE)
-    plain = strip_markdown(cleaned)
-    return len(re.findall(r"\b[\w'-]+\b", plain))
+    return len(re.findall(r"\b[\w'-]+\b", strip_markdown(cleaned)))
 
 
 def get_git_metadata(rel_path: str) -> tuple[str, str] | None:
@@ -280,137 +268,171 @@ def get_git_metadata(rel_path: str) -> tuple[str, str] | None:
         )
     except OSError:
         return None
-
     if proc.returncode != 0:
         return None
-
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    if len(lines) < 2:
-        return None
-    return lines[0], lines[1]
+    return (lines[0], lines[1]) if len(lines) >= 2 else None
 
 
 def iso_to_epoch(iso_str: str) -> float:
-    normalized = iso_str.replace("Z", "+00:00")
     try:
-        return datetime.fromisoformat(normalized).timestamp()
+        return datetime.fromisoformat(iso_str.replace("Z", "+00:00")).timestamp()
     except ValueError:
         return 0.0
 
 
-def build_collection_index(
-    *,
-    collection_dir: Path,
-    rel_prefix: str,
-    list_key: str,
-    label_singular: str,
-    include_link: bool = False,
-    include_drafts: bool = False,
-    skip_invalid: bool = False,
-) -> int:
-    collection_dir.mkdir(parents=True, exist_ok=True)
-    index_path = collection_dir / "index.json"
-
-    md_files = sorted(
+def list_collection_files(collection_dir: Path) -> list[Path]:
+    if not collection_dir.is_dir():
+        return []
+    return sorted(
         p
         for p in collection_dir.glob("*.md")
-        if p.is_file()
-        and p.name.lower() != "readme.md"
-        and not p.name.startswith("_")
+        if p.is_file() and p.name.lower() != "readme.md" and not p.name.startswith("_")
     )
 
+
+def sort_collection_records(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    items.sort(key=lambda item: item["file"])
+    items.sort(key=lambda item: iso_to_epoch(item["lastEdited"]), reverse=True)
+    items.sort(key=lambda item: item["date"], reverse=True)
+    return items
+
+
+def read_collection_record(
+    path: Path,
+    *,
+    rel_prefix: str,
+    include_link: bool = False,
+    include_body: bool = False,
+    include_draft_field: bool = True,
+    strict: bool = False,
+    derive_missing_summary: bool = False,
+) -> dict[str, Any]:
+    raw_text = path.read_text(encoding="utf-8")
+    rel_path = f"{rel_prefix}/{path.name}"
+
+    if strict:
+        frontmatter, body = parse_yaml_frontmatter(raw_text)
+        raw_title = frontmatter.get("title")
+        if not isinstance(raw_title, str) or not raw_title.strip():
+            raise ValueError("Missing or empty required frontmatter field 'title'")
+        title = raw_title.strip()
+        date_val = validate_date(frontmatter.get("date"))
+    else:
+        try:
+            frontmatter, body = parse_yaml_frontmatter(raw_text)
+        except ValueError:
+            frontmatter, body = {}, raw_text
+        title = str(frontmatter.get("title") or path.stem).strip()
+        date_val = str(frontmatter.get("date") or "").strip()
+
+    raw_summary = frontmatter.get("summary")
+    summary = raw_summary.strip() if isinstance(raw_summary, str) else ""
+    if not summary and derive_missing_summary:
+        summary = derive_summary(body)
+
+    draft = parse_bool(frontmatter.get("draft", False))
+    git_meta = get_git_metadata(rel_path)
+    if git_meta is not None:
+        last_edited, last_commit = git_meta
+        last_edited_source = "git"
+    else:
+        mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+        last_edited = mtime.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        last_edited_source = "filesystem"
+        last_commit = ""
+
+    record: dict[str, Any] = {
+        "slug": path.stem,
+        "file": rel_path,
+        "title": title,
+        "date": date_val,
+        "lastEdited": last_edited,
+        "lastEditedSource": last_edited_source,
+        "lastCommit": last_commit,
+        "summary": summary,
+        "wordCount": count_words(body),
+    }
+    if include_draft_field:
+        record["draft"] = draft
+    if include_link:
+        raw_link = frontmatter.get("link") or frontmatter.get("url") or ""
+        record["link"] = raw_link.strip() if isinstance(raw_link, str) else ""
+    if include_body:
+        record["body"] = body
+        record["raw"] = raw_text
+    return record
+
+
+def list_collection_records(collection_key: str) -> list[dict[str, Any]]:
+    spec = COLLECTIONS[collection_key]
+    items = [
+        read_collection_record(
+            path,
+            rel_prefix=spec["prefix"],
+            include_link=spec["include_link"],
+            include_body=False,
+        )
+        for path in list_collection_files(spec["dir"])
+    ]
+    return sort_collection_records(items)
+
+
+def build_collection_index(
+    collection_key: str,
+    *,
+    include_drafts: bool = False,
+    skip_invalid: bool = False,
+) -> tuple[bool, int, list[str], list[str]]:
+    spec = COLLECTIONS[collection_key]
+    collection_dir: Path = spec["dir"]
+    index_path: Path = spec["index_path"]
+    label_lower = spec["label"].lower()
+    collection_dir.mkdir(parents=True, exist_ok=True)
+
     items: list[dict[str, Any]] = []
+    stdout_lines: list[str] = []
+    stderr_lines: list[str] = []
     errors: list[str] = []
 
-    for path in md_files:
-        rel_path = f"{rel_prefix}/{path.name}"
+    for path in list_collection_files(collection_dir):
+        rel_path = f"{spec['prefix']}/{path.name}"
         try:
-            raw_text = path.read_text(encoding="utf-8")
-            frontmatter, body = parse_yaml_frontmatter(raw_text)
-
-            title = frontmatter.get("title")
-            if not isinstance(title, str) or not title.strip():
-                raise ValueError("Missing or empty required frontmatter field 'title'")
-            title = title.strip()
-
-            date_val = frontmatter.get("date")
-            if not isinstance(date_val, str) or not DATE_RE.match(date_val.strip()):
-                raise ValueError(
-                    "Missing or invalid required frontmatter field 'date' (expected YYYY-MM-DD)"
-                )
-            date_str = date_val.strip()
-            try:
-                datetime.strptime(date_str, "%Y-%m-%d")
-            except ValueError as exc:
-                raise ValueError(f"Invalid calendar date '{date_str}': {exc}") from exc
-
-            is_draft = parse_bool(frontmatter.get("draft", False))
-            if is_draft and not include_drafts:
-                continue
-
-            raw_summary = frontmatter.get("summary")
-            summary = (
-                raw_summary.strip()
-                if isinstance(raw_summary, str) and raw_summary.strip()
-                else derive_summary(body)
+            record = read_collection_record(
+                path,
+                rel_prefix=spec["prefix"],
+                include_link=spec["include_link"],
+                include_body=False,
+                include_draft_field=True,
+                strict=True,
+                derive_missing_summary=True,
             )
-            word_count = count_words(body)
-
-            git_meta = get_git_metadata(rel_path)
-            if git_meta is not None:
-                last_edited, last_commit = git_meta
-                last_edited_source = "git"
-            else:
-                mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
-                last_edited = mtime.replace(microsecond=0).isoformat().replace("+00:00", "Z")
-                last_edited_source = "filesystem"
-                last_commit = ""
-
-            entry: dict[str, Any] = {
-                "slug": path.stem,
-                "file": rel_path,
-                "title": title,
-                "date": date_str,
-                "lastEdited": last_edited,
-                "lastEditedSource": last_edited_source,
-                "lastCommit": last_commit,
-                "summary": summary,
-                "wordCount": word_count,
-            }
-            if include_link:
-                raw_link = frontmatter.get("link") or frontmatter.get("url") or ""
-                entry["link"] = raw_link.strip() if isinstance(raw_link, str) else ""
-
-            items.append(entry)
+            if record.pop("draft", False) and not include_drafts:
+                continue
+            items.append(record)
         except ValueError as exc:
             msg = f"{rel_path}: {exc}"
             if skip_invalid:
-                print(f"Warning: skipping invalid {label_singular} {msg}", file=sys.stderr)
+                stderr_lines.append(f"Warning: skipping invalid {label_lower} {msg}")
             else:
                 errors.append(msg)
 
     if errors:
-        for err in errors:
-            print(f"Error: {err}", file=sys.stderr)
-        return 1
+        stderr_lines.extend(f"Error: {err}" for err in errors)
+        return False, 0, stdout_lines, stderr_lines
 
-    items.sort(key=lambda item: item["file"])
-    items.sort(key=lambda item: iso_to_epoch(item["lastEdited"]), reverse=True)
-    items.sort(key=lambda item: item["date"], reverse=True)
-
+    sort_collection_records(items)
     generated_at = (
         datetime.now(timezone.utc)
         .replace(microsecond=0)
         .isoformat()
         .replace("+00:00", "Z")
     )
-
     payload = {
         "generatedAt": generated_at,
         "repo": load_repo_metadata(),
-        list_key: items,
+        spec["list_key"]: items,
     }
-
     index_path.write_text(
         json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
@@ -418,33 +440,47 @@ def build_collection_index(
 
     git_count = sum(1 for item in items if item["lastEditedSource"] == "git")
     fs_count = len(items) - git_count
-    print(
-        f"Wrote {index_path} with {len(items)} {label_singular}(s) "
+    stdout_lines.append(
+        f"Wrote {index_path} with {len(items)} {label_lower}(s) "
         f"({git_count} git-timestamped, {fs_count} filesystem fallback)."
     )
-    return 0
+    return True, len(items), stdout_lines, stderr_lines
+
+
+def build_all_indexes(
+    *, include_drafts: bool = False, skip_invalid: bool = False
+) -> dict[str, Any]:
+    all_ok = True
+    stdout_lines: list[str] = []
+    stderr_lines: list[str] = []
+    counts: dict[str, int] = {}
+
+    for key in ("essays", "projects"):
+        ok, count, out, err = build_collection_index(
+            key, include_drafts=include_drafts, skip_invalid=skip_invalid
+        )
+        all_ok = all_ok and ok
+        counts[key] = count
+        stdout_lines.extend(out)
+        stderr_lines.extend(err)
+
+    return {
+        "ok": all_ok,
+        "returncode": 0 if all_ok else 1,
+        "stdout": "\n".join(stdout_lines),
+        "stderr": "\n".join(stderr_lines),
+        "essayCount": counts.get("essays", 0),
+        "projectCount": counts.get("projects", 0),
+    }
 
 
 def build_index(include_drafts: bool = False, skip_invalid: bool = False) -> int:
-    rc_essays = build_collection_index(
-        collection_dir=ESSAYS_DIR,
-        rel_prefix="essays",
-        list_key="essays",
-        label_singular="essay",
-        include_link=False,
-        include_drafts=include_drafts,
-        skip_invalid=skip_invalid,
-    )
-    rc_projects = build_collection_index(
-        collection_dir=PROJECTS_DIR,
-        rel_prefix="projects",
-        list_key="projects",
-        label_singular="project",
-        include_link=True,
-        include_drafts=include_drafts,
-        skip_invalid=skip_invalid,
-    )
-    return 0 if (rc_essays == 0 and rc_projects == 0) else 1
+    res = build_all_indexes(include_drafts=include_drafts, skip_invalid=skip_invalid)
+    if res["stdout"]:
+        print(res["stdout"])
+    if res["stderr"]:
+        print(res["stderr"], file=sys.stderr)
+    return res["returncode"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -462,10 +498,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Warn and skip invalid items instead of exiting non-zero.",
     )
     args = parser.parse_args(argv)
-    return build_index(
-        include_drafts=args.include_drafts,
-        skip_invalid=args.skip_invalid,
-    )
+    return build_index(include_drafts=args.include_drafts, skip_invalid=args.skip_invalid)
 
 
 if __name__ == "__main__":
