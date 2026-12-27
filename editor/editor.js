@@ -21,6 +21,7 @@
     pins: [],
     currentPinIndex: -1, // -1 => creating new pin
     site: null,
+    siteDirty: false,
     githubStatus: null,
     busy: false,
   };
@@ -1518,10 +1519,12 @@
           (from, to) => {
             const [m] = state.site.bio.splice(from, 1);
             state.site.bio.splice(to, 0, m);
+            state.siteDirty = true;
             renderBioRows();
           },
           (rm) => {
             state.site.bio.splice(rm, 1);
+            state.siteDirty = true;
             renderBioRows();
           }
         )
@@ -1577,10 +1580,12 @@
           (from, to) => {
             const [m] = state.site.bioImages.splice(from, 1);
             state.site.bioImages.splice(to, 0, m);
+            state.siteDirty = true;
             renderBioImageRows();
           },
           (rm) => {
             state.site.bioImages.splice(rm, 1);
+            state.siteDirty = true;
             renderBioImageRows();
           }
         )
@@ -1711,10 +1716,12 @@
           (from, to) => {
             const [m] = state.site.socials.splice(from, 1);
             state.site.socials.splice(to, 0, m);
+            state.siteDirty = true;
             renderSocialRows();
           },
           (rm) => {
             state.site.socials.splice(rm, 1);
+            state.siteDirty = true;
             renderSocialRows();
           }
         )
@@ -1806,10 +1813,12 @@
     renderBioRows();
     renderBioImageRows();
     renderSocialRows();
+    state.siteDirty = false;
   }
 
-  async function saveSiteConfig(event) {
+  async function saveSiteConfig(event, options) {
     if (event) event.preventDefault();
+    const opts = options || {};
     showSiteError('');
 
     const titleEl = $('site-title');
@@ -1818,13 +1827,13 @@
       validationHelper.markInvalid(titleEl);
       showSiteError('Site title is required.');
       titleEl.focus();
-      return;
+      return false;
     }
     if (!nameEl.value.trim()) {
       validationHelper.markInvalid(nameEl);
       showSiteError('Display name is required.');
       nameEl.focus();
-      return;
+      return false;
     }
 
     const payload = {
@@ -1862,11 +1871,15 @@
         body: payload,
       });
       populateSiteForm(saved);
-      showToast('Saved Profile & Bio to data/site.json.', 'success');
+      if (!opts.silentToast) {
+        showToast(opts.toastMessage || 'Saved Profile & Bio to data/site.json.', 'success');
+      }
       refreshGitHubStatus({ silent: true });
+      return true;
     } catch (err) {
       showSiteError(err.message);
       showToast(err.message, 'error');
+      return false;
     } finally {
       btn.disabled = false;
       btn.textContent = 'Save Profile & Bio';
@@ -2069,6 +2082,10 @@
     const message = (msgInput && msgInput.value.trim()) || 'Update site content via Website 1.0 Studio';
 
     try {
+      if (state.siteDirty) {
+        const savedOk = await saveSiteConfig(null, { silentToast: true });
+        if (!savedOk) return;
+      }
       const res = await apiRequest('/api/github/publish', {
         method: 'POST',
         body: { message },
@@ -2289,6 +2306,9 @@
 
     // Profile & Bio events
     $('site-form').addEventListener('submit', saveSiteConfig);
+    $('site-form').addEventListener('input', () => {
+      state.siteDirty = true;
+    });
     $('site-avatar').addEventListener('input', updateAvatarPreview);
     $('btn-avatar-upload').addEventListener('click', () => $('avatar-image-file').click());
     $('avatar-image-file').addEventListener('change', async (e) => {
@@ -2299,17 +2319,19 @@
         const uploadedPath = await uploadImageFile(file);
         $('site-avatar').value = uploadedPath;
         updateAvatarPreview();
-        showToast(`Uploaded avatar to ${uploadedPath}`, 'success');
+        await saveSiteConfig(null, { toastMessage: `Uploaded and saved avatar (${uploadedPath}).` });
       } catch (err) {
         showToast(err.message, 'error');
       }
     });
     $('btn-add-bio').addEventListener('click', () => {
       state.site.bio.push('');
+      state.siteDirty = true;
       renderBioRows();
     });
     $('btn-add-bio-image').addEventListener('click', () => {
       state.site.bioImages.push({ src: '', alt: '', caption: '' });
+      state.siteDirty = true;
       renderBioImageRows();
     });
     $('btn-bio-upload-img').addEventListener('click', () => $('bio-image-file').click());
@@ -2322,13 +2344,14 @@
         const defaultAlt = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
         state.site.bioImages.push({ src: uploadedPath, alt: defaultAlt, caption: '' });
         renderBioImageRows();
-        showToast(`Uploaded bio image to ${uploadedPath}. Click "Save Profile & Bio" to persist.`, 'success');
+        await saveSiteConfig(null, { toastMessage: `Uploaded and saved bio image (${uploadedPath}).` });
       } catch (err) {
         showToast(err.message, 'error');
       }
     });
     $('btn-add-social').addEventListener('click', () => {
       state.site.socials.push({ label: '', url: '' });
+      state.siteDirty = true;
       renderSocialRows();
     });
 
