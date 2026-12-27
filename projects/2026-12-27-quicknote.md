@@ -2,7 +2,7 @@
 title: QuickNote
 date: 2026-12-27
 link: https://github.com/kenmiltonpanedatamog/QuickNote
-summary: QuickNote - Markdown quick note composer
+summary: Markdown quick note composer
 ---
 
 ![](assets/uploads/20261227-145440-screenshot_20261227_145420.png)
