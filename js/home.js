@@ -59,17 +59,12 @@
 
   async function loadAndRenderPinPreview(lightbox) {
     const gridEl = document.getElementById('pin-preview-grid');
-    const countEl = document.getElementById('pins-count-meta');
     if (!gridEl) return;
 
     try {
       const pins = await window.SiteApp.loadPins();
       // Strictly limit homepage preview to pins marked pinnedHome: true
       const homePins = pins.filter((p) => Boolean(p.pinnedHome));
-
-      if (countEl) {
-        countEl.textContent = `${homePins.length} pinned`;
-      }
 
       gridEl.innerHTML = '';
       if (homePins.length === 0) {
