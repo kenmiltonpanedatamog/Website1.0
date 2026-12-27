@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Ken monogram">
+  <defs>
+    <linearGradient id="prism-accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a882ff"/>
+      <stop offset="100%" stop-color="#8a5cf5"/>
+    </linearGradient>
+    <linearGradient id="prism-soft" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8a5cf5" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#a882ff" stop-opacity="0.04"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="118" height="118" rx="26" fill="#262626" stroke="#363636" stroke-width="2"/>
+  <polygon points="60,16 96,38 96,82 60,104 24,82 24,38" fill="url(#prism-soft)" stroke="#363636" stroke-width="1"/>
+  <path d="M44 35 V85" stroke="#dadada" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M77 35 L50 60 L79 85" fill="none" stroke="url(#prism-accent)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="44" cy="60" r="3.2" fill="#a882ff"/>
+</svg>

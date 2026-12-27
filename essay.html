@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1e1e1e">
+  <title>Essay — Ken</title>
+  <link rel="icon" href="assets/avatar.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="essay-grid" class="split-grid essay-grid">
+    <header id="essay-header" class="split-grid__aside essay-header">
+      <a href="index.html" class="back-link">
+        <span aria-hidden="true">←</span>
+        <span id="back-owner-name">Ken</span>
+      </a>
+      <h1 id="essay-title">Loading…</h1>
+      <dl class="essay-meta">
+        <div class="essay-meta__group">
+          <dt>Date</dt>
+          <dd><time id="essay-date">—</time></dd>
+        </div>
+        <div class="essay-meta__group">
+          <dt>Last edited</dt>
+          <dd id="essay-last-edited">—</dd>
+        </div>
+        <div class="essay-meta__group">
+          <dt>Length</dt>
+          <dd id="essay-read-time">—</dd>
+        </div>
+        <div id="essay-tags-group" class="essay-meta__group" hidden>
+          <dt>Tags</dt>
+          <dd id="essay-tags" class="pin-tags"></dd>
+        </div>
+      </dl>
+      <button id="refresh-meta-btn" type="button" class="section-action" style="margin-block-start: 0.5rem;">↻ Check GitHub metadata</button>
+    </header>
+
+    <div class="status-box">Loading essay…</div>
+  </main>
+
+  <footer class="site-footer">
+    <span id="footer-note">Plain HTML, CSS &amp; JS. Synced from GitHub.</span>
+    <a id="footer-repo" href="https://github.com/kenmiltonpanedatamog/Website1.0" target="_blank" rel="noopener noreferrer">kenmiltonpanedatamog/Website1.0</a>
+  </footer>
+
+  <script src="js/markdown.js"></script>
+  <script src="js/github-blog.js"></script>
+  <script src="js/site.js"></script>
+  <script src="js/essay.js"></script>
+</body>
+</html>

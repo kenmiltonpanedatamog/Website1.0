@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1e1e1e">
+  <title>Pinboard — Ken</title>
+  <meta name="description" content="Curated pinboard of notes, quotes, links, and visual references.">
+  <link rel="icon" href="assets/avatar.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="split-grid home-grid">
+    <header class="split-grid__aside section-aside">
+      <a href="index.html" class="back-link">
+        <span aria-hidden="true">←</span>
+        <span id="back-owner-name">Ken</span>
+      </a>
+      <h1 class="site-title">Pinboard</h1>
+      <p class="site-subtitle">Notes, quotes, links &amp; visuals worth keeping around.</p>
+      <p id="pinboard-count" class="section-meta" aria-live="polite">Loading…</p>
+    </header>
+
+    <section aria-label="Pinboard items">
+      <div class="pin-controls">
+        <search>
+          <div class="pin-search-row">
+            <label for="pin-search" class="visually-hidden">Filter pins</label>
+            <input id="pin-search" class="pin-search-input" type="search" placeholder="Filter pins by title, text, or tag…" autocomplete="off" spellcheck="false">
+          </div>
+        </search>
+
+        <div class="filter-group" role="group" aria-label="Filter by pin type">
+          <button type="button" class="filter-btn" data-pin-type="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-pin-type="note" aria-pressed="false">Notes</button>
+          <button type="button" class="filter-btn" data-pin-type="quote" aria-pressed="false">Quotes</button>
+          <button type="button" class="filter-btn" data-pin-type="link" aria-pressed="false">Links</button>
+          <button type="button" class="filter-btn" data-pin-type="image" aria-pressed="false">Images</button>
+        </div>
+
+        <div id="tag-filters" class="pin-tags" role="group" aria-label="Filter by tag"></div>
+      </div>
+
+      <div id="pin-masonry" class="pin-masonry">
+        <div class="status-box">Loading pins…</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span id="footer-note">Plain HTML, CSS &amp; JS. Synced from GitHub.</span>
+    <a id="footer-repo" href="https://github.com/kenmiltonpanedatamog/Website1.0" target="_blank" rel="noopener noreferrer">kenmiltonpanedatamog/Website1.0</a>
+  </footer>
+
+  <!-- Native Image Lightbox -->
+  <dialog id="pin-lightbox" class="lightbox" closedby="any" aria-labelledby="lightbox-title">
+    <div class="lightbox__head">
+      <h2 id="lightbox-title" class="lightbox__title" data-lightbox-title>Image</h2>
+      <form method="dialog">
+        <button type="submit" class="lightbox__close" aria-label="Close image preview">Esc</button>
+      </form>
+    </div>
+    <img class="lightbox__img" data-lightbox-img src="" alt="">
+    <p class="lightbox__caption" data-lightbox-caption></p>
+  </dialog>
+
+  <script src="js/markdown.js"></script>
+  <script src="js/site.js"></script>
+  <script src="js/pinboard.js"></script>
+</body>
+</html>

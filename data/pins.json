@@ -1,0 +1,74 @@
+[
+  {
+    "id": "pin-1",
+    "type": "note",
+    "title": "Plain files outlive platforms",
+    "body": "Markdown essays, JSON data files, and Git commit history require no database migrations and stay readable decades from now. Treat the web interface as a thin lens over durable files.",
+    "url": "",
+    "source": "",
+    "image": "",
+    "tags": ["notes", "tools"],
+    "pinnedHome": true,
+    "date": "2026-12-26"
+  },
+  {
+    "id": "pin-2",
+    "type": "quote",
+    "title": "Less, but better",
+    "body": "Good design is as little design as possible. Less, but better — because it concentrates on the essential aspects, and the products are not burdened with non-essentials.",
+    "url": "",
+    "source": "Dieter Rams",
+    "image": "",
+    "tags": ["design", "reading"],
+    "pinnedHome": true,
+    "date": "2026-12-24"
+  },
+  {
+    "id": "pin-3",
+    "type": "image",
+    "title": "1fr / 3fr Split Grid & Obsidian Tokens",
+    "body": "Visual reference for this site's reading layout: left-rail section headings paired with a focused reading measure and official Obsidian Dark surfaces.",
+    "url": "",
+    "source": "Site design notes",
+    "image": "assets/uploads/pin-grid-sketch.svg",
+    "tags": ["design", "tools"],
+    "pinnedHome": true,
+    "date": "2026-12-23"
+  },
+  {
+    "id": "pin-4",
+    "type": "link",
+    "title": "File over app",
+    "body": "A durable philosophy for personal tools: if you want to create digital artifacts that last, they must be files you can control in formats that are easy to retrieve and read.",
+    "url": "https://stephango.com/file-over-app",
+    "source": "Steph Ango",
+    "image": "",
+    "tags": ["tools", "notes", "reading"],
+    "pinnedHome": true,
+    "date": "2026-12-21"
+  },
+  {
+    "id": "pin-5",
+    "type": "note",
+    "title": "Side-margin headings for calmer essays",
+    "body": "Moving secondary headings into a quiet left column preserves uninterrupted reading rhythm in the main prose column while making long notes effortless to scan.",
+    "url": "",
+    "source": "",
+    "image": "",
+    "tags": ["design", "notes"],
+    "pinnedHome": false,
+    "date": "2026-12-18"
+  },
+  {
+    "id": "pin-6",
+    "type": "link",
+    "title": "Lex Fridman Podcast #507",
+    "body": "Conversation that sparked the Abstraction essay — looking at how computing progresses by stacking clearer layers of abstraction without erasing the fundamentals beneath.",
+    "url": "https://lexfridman.com/podcast/",
+    "source": "Lex Fridman Podcast",
+    "image": "",
+    "tags": ["reading"],
+    "pinnedHome": false,
+    "date": "2026-12-20"
+  }
+]

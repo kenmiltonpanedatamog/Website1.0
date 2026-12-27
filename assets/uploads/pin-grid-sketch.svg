@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="440" viewBox="0 0 760 440" role="img" aria-label="1fr / 3fr split-grid and Obsidian Dark tokens diagram">
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8a5cf5"/>
+      <stop offset="100%" stop-color="#a882ff"/>
+    </linearGradient>
+  </defs>
+  <!-- Canvas background -->
+  <rect width="760" height="440" rx="14" fill="#1e1e1e"/>
+  <rect x="1" y="1" width="758" height="438" rx="13" fill="none" stroke="#363636" stroke-width="1.5"/>
+
+  <!-- Top window bar -->
+  <rect x="1" y="1" width="758" height="38" rx="13" fill="#262626"/>
+  <rect x="1" y="26" width="758" height="13" fill="#262626"/>
+  <line x1="1" y1="39" x2="759" y2="39" stroke="#363636" stroke-width="1"/>
+  <circle cx="24" cy="20" r="4.5" fill="#363636"/>
+  <circle cx="40" cy="20" r="4.5" fill="#363636"/>
+  <circle cx="56" cy="20" r="4.5" fill="#8a5cf5"/>
+  <text x="82" y="24" fill="#b3b3b3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">layout.css — 1fr / 3fr split grid + obsidian dark</text>
+
+  <!-- Grid Guides -->
+  <rect x="34" y="62" width="162" height="278" rx="8" fill="#262626" fill-opacity="0.55" stroke="#363636" stroke-dasharray="4 4"/>
+  <rect x="218" y="62" width="508" height="278" rx="8" fill="#262626" fill-opacity="0.35" stroke="#363636" stroke-dasharray="4 4"/>
+
+  <!-- Column labels -->
+  <text x="48" y="84" fill="#a882ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600">1fr · SIDE MARGIN</text>
+  <text x="236" y="84" fill="#a882ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600">3fr · READING MEASURE (~66ch)</text>
+
+  <!-- Row 1 -->
+  <text x="48" y="122" fill="#dadada" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600">Section heading</text>
+  <text x="48" y="139" fill="#666666" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">h2 · left rail</text>
+  <rect x="236" y="112" width="452" height="9" rx="4.5" fill="#dadada" fill-opacity="0.82"/>
+  <rect x="236" y="130" width="424" height="9" rx="4.5" fill="#b3b3b3" fill-opacity="0.55"/>
+  <rect x="236" y="148" width="380" height="9" rx="4.5" fill="#b3b3b3" fill-opacity="0.45"/>
+
+  <!-- Divider -->
+  <line x1="48" y1="178" x2="706" y2="178" stroke="#363636" stroke-width="1"/>
+
+  <!-- Row 2 -->
+  <text x="48" y="210" fill="#dadada" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600">Callout &amp; prose</text>
+  <text x="48" y="227" fill="#666666" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">[!note] · accent</text>
+  <!-- Callout card -->
+  <rect x="236" y="196" width="466" height="62" rx="8" fill="#262626" stroke="#363636"/>
+  <rect x="236" y="196" width="4" height="62" rx="2" fill="url(#accentBar)"/>
+  <text x="254" y="217" fill="#a882ff" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="12" font-weight="600">Note</text>
+  <rect x="254" y="228" width="396" height="8" rx="4" fill="#b3b3b3" fill-opacity="0.55"/>
+  <rect x="254" y="242" width="312" height="8" rx="4" fill="#b3b3b3" fill-opacity="0.38"/>
+
+  <!-- Row 3 -->
+  <text x="48" y="294" fill="#dadada" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600">Git metadata</text>
+  <text x="48" y="311" fill="#666666" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">index.json</text>
+  <rect x="236" y="282" width="160" height="26" rx="6" fill="#262626" stroke="#363636"/>
+  <text x="248" y="299" fill="#b3b3b3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">lastEdited: git</text>
+  <rect x="408" y="282" width="144" height="26" rx="6" fill="#8a5cf5" fill-opacity="0.16" stroke="#8a5cf5" stroke-opacity="0.5"/>
+  <text x="421" y="299" fill="#a882ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">[[Wikilink]]</text>
+
+  <!-- Palette strip at bottom -->
+  <g transform="translate(34, 362)">
+    <rect x="0" y="0" width="128" height="48" rx="8" fill="#1e1e1e" stroke="#363636"/>
+    <circle cx="20" cy="24" r="8" fill="#1e1e1e" stroke="#666666"/>
+    <text x="36" y="21" fill="#dadada" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">#1e1e1e</text>
+    <text x="36" y="35" fill="#888888" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10">bg-primary</text>
+
+    <rect x="140" y="0" width="128" height="48" rx="8" fill="#262626" stroke="#363636"/>
+    <circle cx="160" cy="24" r="8" fill="#262626" stroke="#666666"/>
+    <text x="176" y="21" fill="#dadada" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">#262626</text>
+    <text x="176" y="35" fill="#888888" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10">bg-secondary</text>
+
+    <rect x="280" y="0" width="128" height="48" rx="8" fill="#262626" stroke="#363636"/>
+    <circle cx="300" cy="24" r="8" fill="#363636"/>
+    <text x="316" y="21" fill="#dadada" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">#363636</text>
+    <text x="316" y="35" fill="#888888" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10">border</text>
+
+    <rect x="420" y="0" width="128" height="48" rx="8" fill="#262626" stroke="#363636"/>
+    <circle cx="440" cy="24" r="8" fill="#8a5cf5"/>
+    <text x="456" y="21" fill="#dadada" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">#8a5cf5</text>
+    <text x="456" y="35" fill="#888888" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10">accent</text>
+
+    <rect x="560" y="0" width="132" height="48" rx="8" fill="#262626" stroke="#363636"/>
+    <circle cx="580" cy="24" r="8" fill="#a882ff"/>
+    <text x="596" y="21" fill="#dadada" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">#a882ff</text>
+    <text x="596" y="35" fill="#888888" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10">accent-hover</text>
+  </g>
+</svg>
