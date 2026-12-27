@@ -596,9 +596,7 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             raise ValueError(f"Invalid JSON payload: {exc}") from exc
 
     def end_headers(self) -> None:
-        path = urlparse(self.path).path
-        if path.startswith(("/api/", "/data/", "/essays/", "/projects/", "/editor/")):
-            self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
     def is_blocked_static_path(self, url_path: str) -> bool:
