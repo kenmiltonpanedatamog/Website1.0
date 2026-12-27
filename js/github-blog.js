@@ -33,7 +33,9 @@
   }
 
   async function fetchJson(url) {
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    const opts = { headers: { Accept: 'application/json' } };
+    if (!/^https?:\/\//i.test(url)) opts.cache = 'no-cache';
+    const res = await fetch(url, opts);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} for ${url}`);
     }
@@ -41,7 +43,8 @@
   }
 
   async function fetchText(url) {
-    const res = await fetch(url);
+    const opts = /^https?:\/\//i.test(url) ? undefined : { cache: 'no-cache' };
+    const res = await fetch(url, opts);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} for ${url}`);
     }

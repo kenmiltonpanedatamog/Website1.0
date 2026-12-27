@@ -42,6 +42,22 @@ jobs:
             fi
           done
 
+      - name: Stamp CSS and JS asset URLs for cache busting
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess
+
+          sha = (os.environ.get("GITHUB_SHA") or "").strip()[:7]
+          if not sha:
+              sha = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], text=True).strip()
+
+          pattern = re.compile(r'((?:href|src)="(?:css|js)/[^"?#]+)(")')
+          for html_path in sorted(pathlib.Path("_site").glob("*.html")):
+              original = html_path.read_text(encoding="utf-8")
+              updated = pattern.sub(rf"\1?v={sha}\2", original)
+              html_path.write_text(updated, encoding="utf-8")
+          PY
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

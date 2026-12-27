@@ -102,9 +102,11 @@
 
     const board = document.getElementById('pin-masonry');
     const countEl = document.getElementById('pinboard-count');
+    const searchInput = document.getElementById('pin-search');
+    const activeBtn = document.querySelector('[data-pin-type][aria-pressed="true"]');
     let allPins = [];
-    let activeType = 'all';
-    let searchQuery = '';
+    let activeType = (activeBtn && activeBtn.dataset.pinType) || 'all';
+    let searchQuery = searchInput ? (searchInput.value || '').trim().toLowerCase() : '';
 
     function renderPins() {
       if (!board) return;
@@ -135,19 +137,18 @@
 
       const typeBtns = document.querySelectorAll('[data-pin-type]');
       typeBtns.forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.onclick = () => {
           activeType = btn.dataset.pinType || 'all';
           typeBtns.forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
           renderPins();
-        });
+        };
       });
 
-      const searchInput = document.getElementById('pin-search');
       if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
+        searchInput.oninput = (e) => {
           searchQuery = (e.target.value || '').trim().toLowerCase();
           renderPins();
-        });
+        };
       }
 
       renderPins();
@@ -378,7 +379,7 @@
 
       const refreshBtn = document.getElementById('refresh-meta-btn');
       if (refreshBtn) {
-        refreshBtn.addEventListener('click', async () => {
+        refreshBtn.onclick = async () => {
           refreshBtn.disabled = true;
           refreshBtn.textContent = 'Checking GitHub…';
           try {
@@ -397,18 +398,23 @@
               refreshBtn.textContent = '↻ Check GitHub metadata';
             }, 2200);
           }
-        });
+        };
       }
     } catch (err) {
       renderMissing(`Could not load ${kind} "${slug}": ${err.message}`);
     }
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  function bootPage() {
     const page = document.body.dataset.page;
     if (page === 'home') initHome();
     else if (page === 'essays' || page === 'projects') initArchive(page);
     else if (page === 'pinboard') initPinboard();
     else if (page === 'essay' || page === 'project') initReader(page);
+  }
+
+  document.addEventListener('DOMContentLoaded', bootPage);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) bootPage();
   });
 })();

@@ -34,7 +34,7 @@
   }
 
   async function fetchJson(url) {
-    const res = await fetch(url);
+    const res = await fetch(url, { cache: 'no-cache' });
     if (!res.ok) throw new Error(`Failed to load ${url} (${res.status})`);
     return res.json();
   }
@@ -354,10 +354,13 @@
     const imgEl = dialog.querySelector('[data-lightbox-img]');
     const capEl = dialog.querySelector('[data-lightbox-caption]');
 
-    enableDialogLightDismiss(dialog, '');
-    dialog.addEventListener('close', () => {
-      dialog.returnValue = '';
-    });
+    if (!dialog.dataset.lightboxBound) {
+      dialog.dataset.lightboxBound = 'true';
+      enableDialogLightDismiss(dialog, '');
+      dialog.addEventListener('close', () => {
+        dialog.returnValue = '';
+      });
+    }
 
     return {
       open(item) {
