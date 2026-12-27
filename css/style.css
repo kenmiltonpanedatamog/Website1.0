@@ -256,6 +256,14 @@ a:hover {
   line-height: 1.2;
 }
 
+.site-title a {
+  color: inherit;
+}
+
+.site-title a:hover {
+  color: var(--accent-hover);
+}
+
 .site-subtitle {
   font-size: var(--text-sm);
   color: var(--text-faint);
@@ -297,6 +305,17 @@ a:hover {
   text-wrap: balance;
 }
 
+.section-heading-link {
+  color: var(--text-normal);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.section-heading-link:hover {
+  color: var(--accent-hover);
+}
+
 .section-meta {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -323,7 +342,7 @@ a:hover {
 }
 
 /* ==========================================================================
-   Bio & Arian-Inspired Inline Icon Pills
+   Bio, Universal Inline Link Pills & Consistent Multi-Orientation Bio Images
    ========================================================================== */
 .bio-content {
   display: flex;
@@ -349,7 +368,7 @@ a:hover {
   background-color: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 0.05em 0.42em 0.08em 0.34em;
+  padding: 0.05em 0.44em 0.08em 0.34em;
   margin-inline: 0.06em;
   font-size: 0.94em;
   line-height: 1.35;
@@ -368,11 +387,107 @@ a:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 0.92em;
-  block-size: 0.92em;
+  inline-size: 0.9em;
+  block-size: 0.9em;
   transform: translateY(0.11em);
   color: var(--accent-hover);
   flex-shrink: 0;
+}
+
+/* Bio Image Gallery: consistent visual height across landscape, portrait & square */
+.bio-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.85rem;
+  margin-block-start: 0.25rem;
+}
+
+.bio-figure {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: clip;
+  max-inline-size: 100%;
+  transition: border-color 150ms ease;
+}
+
+.bio-figure:hover {
+  border-color: var(--border-strong);
+}
+
+.bio-figure__btn {
+  display: block;
+  padding: 0;
+  border: none;
+  background-color: var(--bg-primary);
+  cursor: zoom-in;
+  block-size: 13.5rem;
+  aspect-ratio: 4 / 3;
+  max-inline-size: 100%;
+  overflow: clip;
+}
+
+.bio-figure[data-orientation="landscape"] .bio-figure__btn {
+  aspect-ratio: 4 / 3;
+}
+
+.bio-figure[data-orientation="portrait"] .bio-figure__btn {
+  aspect-ratio: 3 / 4;
+}
+
+.bio-figure[data-orientation="square"] .bio-figure__btn {
+  aspect-ratio: 1 / 1;
+}
+
+.bio-figure__btn img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center;
+  transition: transform 180ms ease;
+}
+
+.bio-figure__btn:hover img {
+  transform: scale(1.018);
+}
+
+.bio-figure__caption {
+  padding: 0.42rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-faint);
+  border-block-start: 1px solid var(--border);
+  line-height: 1.4;
+  max-inline-size: 18rem;
+  overflow-wrap: break-word;
+}
+
+.bio-figure[data-orientation="portrait"] .bio-figure__caption {
+  max-inline-size: 10.2rem;
+}
+
+@media (width < 520px) {
+  .bio-figure {
+    inline-size: 100%;
+  }
+
+  .bio-figure__btn {
+    inline-size: 100%;
+    block-size: auto;
+    max-block-size: 22rem;
+  }
+
+  .bio-figure[data-orientation="portrait"] .bio-figure__btn {
+    inline-size: min(100%, 15.5rem);
+  }
+
+  .bio-figure__caption,
+  .bio-figure[data-orientation="portrait"] .bio-figure__caption {
+    max-inline-size: 100%;
+  }
 }
 
 .bio-socials {
@@ -390,7 +505,7 @@ a:hover {
   color: var(--text-faint);
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
 }
 
 .bio-socials a:hover {
@@ -458,13 +573,6 @@ a:hover {
   transition: color 140ms ease;
 }
 
-.leader-sub {
-  font-size: var(--text-sm);
-  color: var(--text-faint);
-  margin-block: -0.15rem 0.55rem;
-  line-height: 1.5;
-}
-
 .project-item {
   padding-block: 0.45rem;
 }
@@ -481,7 +589,7 @@ a:hover {
 }
 
 /* ==========================================================================
-   Pinboard Cards (Homepage Preview & Full Board)
+   Pinboard Cards (Homepage Preview & Full Board — note, link, image ONLY)
    ========================================================================== */
 .pin-preview-grid {
   display: grid;
@@ -514,10 +622,6 @@ a:hover {
   border-color: var(--border-strong);
 }
 
-.pin-card--quote {
-  border-inline-start: 2px solid var(--accent);
-}
-
 .pin-card__head {
   display: flex;
   align-items: center;
@@ -547,8 +651,8 @@ a:hover {
 .pin-card__title a {
   color: var(--text-normal);
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.35rem;
+  align-items: center;
+  gap: 0.38rem;
 }
 
 .pin-card__title a:hover {
@@ -560,11 +664,6 @@ a:hover {
   color: var(--text-muted);
   line-height: 1.58;
   text-wrap: pretty;
-}
-
-.pin-card--quote .pin-card__body {
-  font-style: italic;
-  color: var(--text-normal);
 }
 
 .pin-card__source {
@@ -593,36 +692,6 @@ a:hover {
 
 .pin-card__media:hover img {
   transform: scale(1.015);
-}
-
-.pin-tags {
-  display: flex;
-  flex-wrap: wrap;
-  flex-wrap: balance;
-  gap: 0.35rem;
-  margin-block-start: 0.15rem;
-}
-
-.tag-pill {
-  font-family: var(--font-mono);
-  font-size: 0.73rem;
-  color: var(--accent-hover);
-  background-color: var(--accent-subtle);
-  border: 1px solid transparent;
-  border-radius: 999px;
-  padding: 0.1rem 0.55rem;
-  cursor: default;
-}
-
-button.tag-pill {
-  cursor: pointer;
-}
-
-button.tag-pill:hover,
-button.tag-pill[aria-pressed="true"] {
-  border-color: var(--accent);
-  background-color: rgba(138, 92, 245, 0.25);
-  color: var(--text-normal);
 }
 
 /* Pinboard Filter Bar */
@@ -692,7 +761,7 @@ button.tag-pill[aria-pressed="true"] {
 }
 
 /* ==========================================================================
-   Essay Reader Page (Tercek Side-Margin Header + Obsidian Markdown Prose)
+   Essay & Project Reader Page (Tercek Side-Margin Header + Obsidian Markdown)
    ========================================================================== */
 .back-link {
   display: inline-flex;
@@ -750,6 +819,7 @@ button.tag-pill[aria-pressed="true"] {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .essay-meta dd a {
@@ -760,7 +830,19 @@ button.tag-pill[aria-pressed="true"] {
   text-decoration: underline;
 }
 
-/* Essay Prose Elements inside .split-grid */
+.project-meta-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--accent-hover);
+  word-break: break-word;
+}
+
+.project-meta-link svg {
+  flex-shrink: 0;
+}
+
+/* Essay / Project Prose Elements inside .split-grid */
 .essay-grid > p {
   color: var(--text-muted);
   text-wrap: pretty;
@@ -771,6 +853,7 @@ button.tag-pill[aria-pressed="true"] {
 .essay-grid > ol + p,
 .essay-grid > blockquote + p,
 .essay-grid > pre + p,
+.essay-grid > .code-block + p,
 .essay-grid > .callout + p,
 .essay-grid > .table-wrap + p {
   margin-block-start: 1.05rem;
@@ -819,13 +902,13 @@ button.tag-pill[aria-pressed="true"] {
   border-radius: 3px;
 }
 
-.essay-grid a:not(.back-link):not(.footnote-ref):not(.footnote-backref) {
+.essay-grid a:not(.back-link):not(.footnote-ref):not(.footnote-backref):not(.project-meta-link) {
   color: var(--accent-hover);
   text-decoration: underline;
   text-decoration-color: rgba(168, 130, 255, 0.35);
 }
 
-.essay-grid a:not(.back-link):not(.footnote-ref):not(.footnote-backref):hover {
+.essay-grid a:not(.back-link):not(.footnote-ref):not(.footnote-backref):not(.project-meta-link):hover {
   color: var(--text-normal);
   text-decoration-color: var(--accent-hover);
 }
@@ -962,7 +1045,7 @@ button.tag-pill[aria-pressed="true"] {
   margin-block-start: 0.65rem;
 }
 
-/* Obsidian Callouts (> [!note], [!tip], [!warning], [!quote], etc.) */
+/* Obsidian Callouts */
 .callout {
   --callout-color: var(--accent);
   --callout-bg: rgba(138, 92, 245, 0.09);

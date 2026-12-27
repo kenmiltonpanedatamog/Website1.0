@@ -6,40 +6,54 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#1e1e1e">
   <title>Pinboard — Ken</title>
-  <meta name="description" content="Curated pinboard of notes, quotes, links, and visual references.">
+  <meta name="description" content="Curated pinboard of notes, links, and visual references.">
   <link rel="icon" href="assets/avatar.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <main class="split-grid home-grid">
-    <header class="split-grid__aside section-aside">
-      <a href="index.html" class="back-link">
-        <span aria-hidden="true">←</span>
-        <span id="back-owner-name">Ken</span>
-      </a>
-      <h1 class="site-title">Pinboard</h1>
-      <p class="site-subtitle">Notes, quotes, links &amp; visuals worth keeping around.</p>
-      <p id="pinboard-count" class="section-meta" aria-live="polite">Loading…</p>
+    <!-- Identity & Bio (Kept on top) -->
+    <header class="split-grid__aside identity">
+      <div class="identity-top">
+        <img id="site-avatar" class="avatar" src="assets/avatar.svg" width="44" height="44" alt="Ken avatar">
+        <div>
+          <h1 id="site-name" class="site-title"><a href="index.html">Ken</a></h1>
+          <p id="site-subtitle" class="site-subtitle">Builder, thinker &amp; technologist</p>
+        </div>
+      </div>
+      <nav class="side-nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="essays.html">Essays</a>
+        <a href="projects.html">Projects</a>
+        <a href="pinboard.html" aria-current="page">Pinboard</a>
+      </nav>
     </header>
+
+    <section id="bio-content" class="bio-content" aria-label="Introduction">
+      <p>Loading…</p>
+    </section>
+
+    <!-- Full Pinboard -->
+    <div class="split-grid__aside section-aside">
+      <h2 class="section-heading">Pinboard</h2>
+      <p id="pinboard-count" class="section-meta" aria-live="polite">Loading…</p>
+    </div>
 
     <section aria-label="Pinboard items">
       <div class="pin-controls">
         <search>
           <div class="pin-search-row">
             <label for="pin-search" class="visually-hidden">Filter pins</label>
-            <input id="pin-search" class="pin-search-input" type="search" placeholder="Filter pins by title, text, or tag…" autocomplete="off" spellcheck="false">
+            <input id="pin-search" class="pin-search-input" type="search" placeholder="Filter pins by title, note, or source…" autocomplete="off" spellcheck="false">
           </div>
         </search>
 
         <div class="filter-group" role="group" aria-label="Filter by pin type">
           <button type="button" class="filter-btn" data-pin-type="all" aria-pressed="true">All</button>
           <button type="button" class="filter-btn" data-pin-type="note" aria-pressed="false">Notes</button>
-          <button type="button" class="filter-btn" data-pin-type="quote" aria-pressed="false">Quotes</button>
           <button type="button" class="filter-btn" data-pin-type="link" aria-pressed="false">Links</button>
           <button type="button" class="filter-btn" data-pin-type="image" aria-pressed="false">Images</button>
         </div>
-
-        <div id="tag-filters" class="pin-tags" role="group" aria-label="Filter by tag"></div>
       </div>
 
       <div id="pin-masonry" class="pin-masonry">

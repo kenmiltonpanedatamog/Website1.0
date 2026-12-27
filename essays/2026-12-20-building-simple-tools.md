@@ -1,7 +1,6 @@
 ---
 title: Building Simple Tools
 date: 2026-12-20
-tags: [tools, software, design]
 summary: Why small, focused utilities built on plain files tend to age better than sprawling frameworks and opaque platforms.
 ---
 

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1e1e1e">
+  <title>Project — Ken</title>
+  <link rel="icon" href="assets/avatar.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="project-grid" class="split-grid essay-grid">
+    <header id="project-header" class="split-grid__aside essay-header">
+      <a href="projects.html" class="back-link">
+        <span aria-hidden="true">←</span>
+        <span id="back-owner-name">Ken</span>
+      </a>
+      <h1 id="project-title">Loading…</h1>
+      <dl class="essay-meta">
+        <div class="essay-meta__group">
+          <dt>Date</dt>
+          <dd><time id="project-date">—</time></dd>
+        </div>
+        <div class="essay-meta__group">
+          <dt>Last edited</dt>
+          <dd id="project-last-edited">—</dd>
+        </div>
+        <div id="project-link-group" class="essay-meta__group" hidden>
+          <dt>Project link</dt>
+          <dd><a id="project-link" class="project-meta-link" href="#">—</a></dd>
+        </div>
+        <div class="essay-meta__group">
+          <dt>Length</dt>
+          <dd id="project-read-time">—</dd>
+        </div>
+      </dl>
+      <button id="refresh-meta-btn" type="button" class="section-action" style="margin-block-start: 0.5rem;">↻ Check GitHub metadata</button>
+    </header>
+
+    <div class="status-box">Loading project…</div>
+  </main>
+
+  <footer class="site-footer">
+    <span id="footer-note">Plain HTML, CSS &amp; JS. Synced from GitHub.</span>
+    <a id="footer-repo" href="https://github.com/kenmiltonpanedatamog/Website1.0" target="_blank" rel="noopener noreferrer">kenmiltonpanedatamog/Website1.0</a>
+  </footer>
+
+  <script src="js/markdown.js"></script>
+  <script src="js/github-blog.js"></script>
+  <script src="js/site.js"></script>
+  <script src="js/project.js"></script>
+</body>
+</html>

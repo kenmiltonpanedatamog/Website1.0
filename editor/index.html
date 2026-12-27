@@ -71,6 +71,22 @@
           <button
             type="button"
             class="rail-tab"
+            id="tab-btn-projects"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-projects"
+            data-tab="projects"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span class="rail-tab__label">Projects</span>
+            <span id="count-projects" class="rail-badge">0</span>
+          </button>
+
+          <button
+            type="button"
+            class="rail-tab"
             id="tab-btn-pinboard"
             role="tab"
             aria-selected="false"
@@ -100,7 +116,7 @@
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
               <circle cx="12" cy="7" r="4"/>
             </svg>
-            <span class="rail-tab__label">Profile &amp; Projects</span>
+            <span class="rail-tab__label">Profile &amp; Bio</span>
           </button>
 
           <button
@@ -153,7 +169,7 @@
                   id="essay-search"
                   name="essaySearch"
                   class="input input--sm"
-                  placeholder="Search title, tag, or slug…"
+                  placeholder="Search title or slug…"
                   autocorrect="off"
                   autocapitalize="none"
                   spellcheck="false"
@@ -187,9 +203,9 @@
 
                 <div id="essay-error-banner" class="form-alert form-alert--error" role="alert" hidden></div>
 
-                <!-- Metadata Grid -->
+                <!-- Metadata Grid (No Tags) -->
                 <div class="meta-grid">
-                  <div class="field field--span-2">
+                  <div class="field field--span-3">
                     <label for="essay-title">Title <span class="req-star" aria-hidden="true">*</span></label>
                     <input
                       type="text"
@@ -220,21 +236,7 @@
                     </div>
                   </div>
 
-                  <div class="field">
-                    <label for="essay-tags">Tags</label>
-                    <input
-                      type="text"
-                      id="essay-tags"
-                      name="tags"
-                      class="input"
-                      placeholder="ai, tools, thinking"
-                      autocorrect="off"
-                      autocapitalize="none"
-                      spellcheck="false"
-                    >
-                  </div>
-
-                  <div class="field field--span-2">
+                  <div class="field field--span-4">
                     <label for="essay-summary">Summary</label>
                     <input
                       type="text"
@@ -245,7 +247,7 @@
                     >
                   </div>
 
-                  <div class="field field--span-2 field--inline-meta">
+                  <div class="field field--span-4 field--inline-meta">
                     <div class="checkbox-row">
                       <input type="checkbox" id="essay-draft" name="draft">
                       <label for="essay-draft">Save as draft (excluded from published <code>essays/index.json</code>)</label>
@@ -268,14 +270,14 @@
 
                 <!-- Markdown Toolbar + View Switcher -->
                 <div class="md-toolbar-row">
-                  <div class="md-toolbar" role="toolbar" aria-label="Markdown formatting">
-                    <button type="button" class="tool-btn" data-md-action="h2" title="Insert Tercek side-margin H2 heading">H2 Side</button>
-                    <button type="button" class="tool-btn" data-md-action="bold" title="Bold (**text**)"><strong>B</strong></button>
-                    <button type="button" class="tool-btn" data-md-action="italic" title="Italic (*text*)"><em>I</em></button>
-                    <button type="button" class="tool-btn" data-md-action="code" title="Inline or fenced code">&lt;/&gt;</button>
-                    <button type="button" class="tool-btn" data-md-action="callout" title="Insert Obsidian Callout">Callout</button>
-                    <button type="button" class="tool-btn" data-md-action="wikilink" title="Insert [[Wikilink]]">[[Link]]</button>
-                    <button type="button" class="tool-btn" data-md-action="footnote" title="Insert Footnote">[^1]</button>
+                  <div class="md-toolbar" role="toolbar" aria-label="Essay Markdown formatting">
+                    <button type="button" class="tool-btn" data-md-target="essay" data-md-action="h2" title="Insert Tercek side-margin H2 heading">H2 Side</button>
+                    <button type="button" class="tool-btn" data-md-target="essay" data-md-action="bold" title="Bold (**text**)"><strong>B</strong></button>
+                    <button type="button" class="tool-btn" data-md-target="essay" data-md-action="italic" title="Italic (*text*)"><em>I</em></button>
+                    <button type="button" class="tool-btn" data-md-target="essay" data-md-action="code" title="Inline or fenced code">&lt;/&gt;</button>
+                    <button type="button" class="tool-btn" data-md-target="essay" data-md-action="callout" title="Insert Obsidian Callout">Callout</button>
+                    <button type="button" class="tool-btn" data-md-target="essay" data-md-action="wikilink" title="Insert [[Wikilink]]">[[Link]]</button>
+                    <button type="button" class="tool-btn" data-md-target="essay" data-md-action="footnote" title="Insert Footnote">[^1]</button>
                     <button type="button" class="tool-btn tool-btn--accent" id="btn-essay-upload-img" title="Upload image to assets/uploads/">Upload Image</button>
                     <input
                       type="file"
@@ -285,17 +287,17 @@
                     >
                   </div>
 
-                  <div class="view-switcher" role="group" aria-label="Editor view mode">
-                    <button type="button" class="seg-btn" data-view-mode="split" aria-pressed="true">Split</button>
-                    <button type="button" class="seg-btn" data-view-mode="write" aria-pressed="false">Write</button>
-                    <button type="button" class="seg-btn" data-view-mode="preview" aria-pressed="false">Preview</button>
+                  <div class="view-switcher" role="group" aria-label="Essay editor view mode">
+                    <button type="button" class="seg-btn" data-view-target="essay" data-view-mode="split" aria-pressed="true">Split</button>
+                    <button type="button" class="seg-btn" data-view-target="essay" data-view-mode="write" aria-pressed="false">Write</button>
+                    <button type="button" class="seg-btn" data-view-target="essay" data-view-mode="preview" aria-pressed="false">Preview</button>
                   </div>
                 </div>
 
                 <!-- Split Write | Live Preview Area -->
                 <div id="essay-workbench" class="essay-workbench" data-mode="split">
                   <div class="workbench-write">
-                    <label for="essay-body" class="visually-hidden">Markdown body</label>
+                    <label for="essay-body" class="visually-hidden">Essay Markdown body</label>
                     <textarea
                       id="essay-body"
                       name="body"
@@ -305,7 +307,7 @@
                     ></textarea>
                   </div>
 
-                  <div class="workbench-preview" aria-label="Live Tercek Split-Grid Preview">
+                  <div class="workbench-preview" aria-label="Live Essay Split-Grid Preview">
                     <div class="preview-header-bar">
                       <span>Live Preview · Obsidian Dark + Split Grid</span>
                     </div>
@@ -320,7 +322,201 @@
         </section>
 
         <!-- ============================================================
-             TAB 2: PINBOARD
+             TAB 2: PROJECTS (Dedicated Markdown Studio + Project Link)
+             ============================================================ -->
+        <section
+          id="panel-projects"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-btn-projects"
+          hidden
+        >
+          <div class="master-detail">
+            <!-- Left Projects List -->
+            <aside class="list-pane" aria-label="Projects list">
+              <div class="list-pane__head">
+                <h2 class="pane-title">Projects</h2>
+                <button id="btn-new-project" type="button" class="btn btn--primary btn--sm">+ New Project</button>
+              </div>
+              <search class="list-pane__search">
+                <label for="project-search" class="visually-hidden">Filter projects</label>
+                <input
+                  type="search"
+                  id="project-search"
+                  name="projectSearch"
+                  class="input input--sm"
+                  placeholder="Search title or slug…"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                >
+              </search>
+              <ul id="project-list" class="item-list" aria-label="Saved projects"></ul>
+            </aside>
+
+            <!-- Right Project Editor -->
+            <div class="editor-pane">
+              <form id="project-form" class="essay-form" aria-labelledby="project-form-heading" novalidate>
+                <div class="editor-pane__bar">
+                  <div class="editor-pane__bar-left">
+                    <h2 id="project-form-heading" class="pane-title">New Project</h2>
+                    <span id="project-slug-badge" class="mono-pill" title="Project filename slug">unsaved</span>
+                    <span id="project-dirty-badge" class="dirty-badge" hidden>Unsaved changes</span>
+                  </div>
+                  <div class="editor-pane__bar-right">
+                    <span id="project-word-count" class="meta-chip">0 words</span>
+                    <button id="btn-delete-project" type="button" class="btn btn--danger btn--sm" hidden>Delete</button>
+                    <button id="btn-save-project" type="submit" class="btn btn--primary btn--sm">Save Project</button>
+                  </div>
+                </div>
+
+                <!-- Read-only GitHub Last-Edited Metadata Strip -->
+                <div class="git-meta-strip" aria-label="Project GitHub commit history metadata">
+                  <span class="git-meta-strip__label">Last Edited (GitHub):</span>
+                  <span id="project-last-edited" class="git-meta-strip__value">Not yet committed</span>
+                  <span id="project-last-commit" class="mono-pill" hidden></span>
+                </div>
+
+                <div id="project-error-banner" class="form-alert form-alert--error" role="alert" hidden></div>
+
+                <!-- Metadata Grid (Title, Date, Project Link, Summary — No Tags) -->
+                <div class="meta-grid">
+                  <div class="field field--span-3">
+                    <label for="project-title">Title <span class="req-star" aria-hidden="true">*</span></label>
+                    <input
+                      type="text"
+                      id="project-title"
+                      name="projectTitle"
+                      class="input"
+                      required
+                      placeholder="e.g., QuickNote"
+                      data-error="project-title-error"
+                    >
+                    <div id="project-title-error" class="error-msg">
+                      <span role="img" aria-label="Error">!</span> Please enter a project title.
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label for="project-date">Date <span class="req-star" aria-hidden="true">*</span></label>
+                    <input
+                      type="date"
+                      id="project-date"
+                      name="projectDate"
+                      class="input"
+                      required
+                      data-error="project-date-error"
+                    >
+                    <div id="project-date-error" class="error-msg">
+                      <span role="img" aria-label="Error">!</span> Please choose a valid YYYY-MM-DD date.
+                    </div>
+                  </div>
+
+                  <div class="field field--span-2">
+                    <label for="project-link">Project Link</label>
+                    <input
+                      type="url"
+                      id="project-link"
+                      name="projectLink"
+                      class="input mono-input"
+                      placeholder="https://github.com/kenmiltonpanedatamog/..."
+                      autocorrect="off"
+                      autocapitalize="none"
+                      spellcheck="false"
+                      data-error="project-link-error"
+                    >
+                    <div id="project-link-error" class="error-msg">
+                      <span role="img" aria-label="Error">!</span> Enter a valid http:// or https:// URL.
+                    </div>
+                  </div>
+
+                  <div class="field field--span-2">
+                    <label for="project-summary">Summary</label>
+                    <input
+                      type="text"
+                      id="project-summary"
+                      name="projectSummary"
+                      class="input"
+                      placeholder="Short one-line description shown in the Projects list"
+                    >
+                  </div>
+
+                  <div class="field field--span-4 field--inline-meta">
+                    <div class="checkbox-row">
+                      <input type="checkbox" id="project-draft" name="projectDraft">
+                      <label for="project-draft">Save as draft (excluded from published <code>projects/index.json</code>)</label>
+                    </div>
+                    <div class="slug-inline">
+                      <label for="project-custom-slug" class="slug-inline__label">Slug:</label>
+                      <input
+                        type="text"
+                        id="project-custom-slug"
+                        name="projectSlug"
+                        class="input input--xs mono-input"
+                        placeholder="auto: YYYY-MM-DD-title"
+                        autocorrect="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                      >
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Markdown Toolbar + View Switcher -->
+                <div class="md-toolbar-row">
+                  <div class="md-toolbar" role="toolbar" aria-label="Project Markdown formatting">
+                    <button type="button" class="tool-btn" data-md-target="project" data-md-action="h2" title="Insert Tercek side-margin H2 heading">H2 Side</button>
+                    <button type="button" class="tool-btn" data-md-target="project" data-md-action="bold" title="Bold (**text**)"><strong>B</strong></button>
+                    <button type="button" class="tool-btn" data-md-target="project" data-md-action="italic" title="Italic (*text*)"><em>I</em></button>
+                    <button type="button" class="tool-btn" data-md-target="project" data-md-action="code" title="Inline or fenced code">&lt;/&gt;</button>
+                    <button type="button" class="tool-btn" data-md-target="project" data-md-action="callout" title="Insert Obsidian Callout">Callout</button>
+                    <button type="button" class="tool-btn" data-md-target="project" data-md-action="wikilink" title="Insert [[Wikilink]]">[[Link]]</button>
+                    <button type="button" class="tool-btn" data-md-target="project" data-md-action="footnote" title="Insert Footnote">[^1]</button>
+                    <button type="button" class="tool-btn tool-btn--accent" id="btn-project-upload-img" title="Upload image to assets/uploads/">Upload Image</button>
+                    <input
+                      type="file"
+                      id="project-image-file"
+                      class="visually-hidden"
+                      accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+                    >
+                  </div>
+
+                  <div class="view-switcher" role="group" aria-label="Project editor view mode">
+                    <button type="button" class="seg-btn" data-view-target="project" data-view-mode="split" aria-pressed="true">Split</button>
+                    <button type="button" class="seg-btn" data-view-target="project" data-view-mode="write" aria-pressed="false">Write</button>
+                    <button type="button" class="seg-btn" data-view-target="project" data-view-mode="preview" aria-pressed="false">Preview</button>
+                  </div>
+                </div>
+
+                <!-- Split Write | Live Preview Area -->
+                <div id="project-workbench" class="essay-workbench" data-mode="split">
+                  <div class="workbench-write">
+                    <label for="project-body" class="visually-hidden">Project Markdown body</label>
+                    <textarea
+                      id="project-body"
+                      name="projectBody"
+                      class="md-textarea"
+                      placeholder="Write your project notes in Obsidian-flavored Markdown…&#10;&#10;## Architecture&#10;&#10;Link to related essays or projects with [[Wikilinks]]."
+                      spellcheck="true"
+                    ></textarea>
+                  </div>
+
+                  <div class="workbench-preview" aria-label="Live Project Split-Grid Preview">
+                    <div class="preview-header-bar">
+                      <span>Live Preview · Obsidian Dark + Split Grid</span>
+                    </div>
+                    <div class="preview-scroll">
+                      <article id="project-preview-grid" class="split-grid essay-grid preview-essay-grid"></article>
+                    </div>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================
+             TAB 3: PINBOARD (Strictly note, link, image — No Tags)
              ============================================================ -->
         <section
           id="panel-pinboard"
@@ -363,10 +559,6 @@
                       <label for="pin-type-note">Note</label>
                     </div>
                     <div class="radio-pill">
-                      <input type="radio" id="pin-type-quote" name="pinType" value="quote">
-                      <label for="pin-type-quote">Quote</label>
-                    </div>
-                    <div class="radio-pill">
                       <input type="radio" id="pin-type-link" name="pinType" value="link">
                       <label for="pin-type-link">Link</label>
                     </div>
@@ -401,13 +593,13 @@
                 </div>
 
                 <div class="field">
-                  <label for="pin-body">Body / Quote Text</label>
+                  <label for="pin-body">Body</label>
                   <textarea
                     id="pin-body"
                     name="pinBody"
                     class="textarea"
                     rows="4"
-                    placeholder="Write a note, excerpt, quote, or caption…"
+                    placeholder="Write a note, excerpt, or caption…"
                   ></textarea>
                 </div>
 
@@ -469,26 +661,10 @@
                   </div>
                 </div>
 
-                <div class="form-grid-2">
-                  <div class="field">
-                    <label for="pin-tags">Tags</label>
-                    <input
-                      type="text"
-                      id="pin-tags"
-                      name="pinTags"
-                      class="input"
-                      placeholder="design, tools, reading"
-                      autocorrect="off"
-                      autocapitalize="none"
-                      spellcheck="false"
-                    >
-                  </div>
-
-                  <div class="field field--checkbox-align">
-                    <div class="checkbox-row">
-                      <input type="checkbox" id="pin-home" name="pinnedHome">
-                      <label for="pin-home">Show on Homepage Pinboard preview</label>
-                    </div>
+                <div class="studio-card studio-card--compact">
+                  <div class="checkbox-row">
+                    <input type="checkbox" id="pin-home" name="pinnedHome">
+                    <label for="pin-home"><strong>Show on homepage</strong> — only pinned items appear in the homepage Pinboard preview</label>
                   </div>
                 </div>
 
@@ -502,7 +678,7 @@
         </section>
 
         <!-- ============================================================
-             TAB 3: PROFILE & PROJECTS
+             TAB 4: PROFILE & BIO
              ============================================================ -->
         <section
           id="panel-profile"
@@ -514,11 +690,11 @@
           <form id="site-form" class="structured-form structured-form--wide" aria-labelledby="profile-form-heading" novalidate>
             <div class="editor-pane__bar editor-pane__bar--sticky">
               <div class="editor-pane__bar-left">
-                <h2 id="profile-form-heading" class="pane-title">Profile &amp; Projects</h2>
+                <h2 id="profile-form-heading" class="pane-title">Profile &amp; Bio</h2>
                 <span class="mono-pill">data/site.json</span>
               </div>
               <div class="editor-pane__bar-right">
-                <button id="btn-save-site" type="submit" class="btn btn--primary btn--sm">Save Profile &amp; Projects</button>
+                <button id="btn-save-site" type="submit" class="btn btn--primary btn--sm">Save Profile &amp; Bio</button>
               </div>
             </div>
 
@@ -602,15 +778,37 @@
                 <div>
                   <h3 class="card-heading">Bio Paragraphs</h3>
                   <p class="field-hint">
-                    Supports inline icon pills: <code>[Label](https://example.com|github)</code> · Available icons:
-                    <code>github</code>, <code>obsidian</code>, <code>note</code>, <code>link</code>
+                    All links <code>[Label](https://example.com)</code> automatically display a link icon — no icon suffix needed.
                   </p>
                 </div>
                 <button id="btn-add-bio" type="button" class="btn btn--ghost btn--sm">+ Add Paragraph</button>
               </div>
               <div id="bio-rows" class="dynamic-rows"></div>
+            </div>
+
+            <!-- Bio Images Manager Card -->
+            <div class="studio-card">
+              <div class="card-head-row">
+                <div>
+                  <h3 class="card-heading">Bio Images</h3>
+                  <p class="field-hint">
+                    Landscape, portrait, and square images are framed at a consistent height automatically on every page.
+                  </p>
+                </div>
+                <div class="action-bar">
+                  <button id="btn-bio-upload-img" type="button" class="btn btn--primary btn--sm">Upload Bio Image</button>
+                  <button id="btn-add-bio-image" type="button" class="btn btn--ghost btn--sm">+ Add Image by Path</button>
+                  <input
+                    type="file"
+                    id="bio-image-file"
+                    class="visually-hidden"
+                    accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+                  >
+                </div>
+              </div>
+              <div id="bio-image-rows" class="dynamic-rows"></div>
               <div class="preview-card-section">
-                <div class="section-sublabel">Live Bio Preview</div>
+                <div class="section-sublabel">Live Bio &amp; Images Preview</div>
                 <div id="bio-live-preview" class="bio-content bio-preview-box"></div>
               </div>
             </div>
@@ -624,20 +822,11 @@
               <div id="social-rows" class="dynamic-rows"></div>
             </div>
 
-            <!-- Projects Card -->
-            <div class="studio-card">
-              <div class="card-head-row">
-                <h3 class="card-heading">Projects</h3>
-                <button id="btn-add-project" type="button" class="btn btn--ghost btn--sm">+ Add Project</button>
-              </div>
-              <div id="project-rows" class="dynamic-rows"></div>
-            </div>
-
             <!-- GitHub Repository Config Card -->
             <div class="studio-card">
               <h3 class="card-heading">GitHub Repository Config</h3>
-              <p class="field-hint">Used by the live static site to fetch commit timestamps and link to essay history.</p>
-              <div class="form-grid-4">
+              <p class="field-hint">Used by the live static site to fetch commit timestamps and link to essay &amp; project history.</p>
+              <div class="form-grid-5">
                 <div class="field">
                   <label for="gh-owner">Owner</label>
                   <input type="text" id="gh-owner" name="ghOwner" class="input mono-input" autocorrect="off" autocapitalize="none" spellcheck="false">
@@ -654,13 +843,17 @@
                   <label for="gh-essays-path">Essays Path</label>
                   <input type="text" id="gh-essays-path" name="ghEssaysPath" class="input mono-input" autocorrect="off" autocapitalize="none" spellcheck="false">
                 </div>
+                <div class="field">
+                  <label for="gh-projects-path">Projects Path</label>
+                  <input type="text" id="gh-projects-path" name="ghProjectsPath" class="input mono-input" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
               </div>
             </div>
           </form>
         </section>
 
         <!-- ============================================================
-             TAB 4: GITHUB & DEPLOY
+             TAB 5: GITHUB & DEPLOY
              ============================================================ -->
         <section
           id="panel-github"
@@ -711,7 +904,7 @@
             <form id="publish-form" class="studio-card" aria-labelledby="publish-heading">
               <h3 id="publish-heading" class="card-heading">Commit, Push &amp; Deploy</h3>
               <p class="field-hint">
-                Rebuilds <code>essays/index.json</code>, commits all site &amp; content changes, records fresh Git commit timestamps, and pushes to GitHub Pages.
+                Rebuilds <code>essays/index.json</code> and <code>projects/index.json</code>, commits all site &amp; content changes, records fresh Git commit timestamps, and pushes to GitHub Pages.
               </p>
 
               <div class="field">
@@ -730,7 +923,7 @@
                   Commit, Push &amp; Deploy
                 </button>
                 <button id="btn-gh-pull" type="button" class="btn btn--ghost">Pull from GitHub</button>
-                <button id="btn-rebuild-index" type="button" class="btn btn--ghost">Rebuild Essays Index</button>
+                <button id="btn-rebuild-index" type="button" class="btn btn--ghost">Rebuild Indexes</button>
               </div>
             </form>
 

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T04:33:42Z",
+  "generatedAt": "2026-12-27T05:07:46Z",
   "repo": {
     "owner": "kenmiltonpanedatamog",
     "name": "Website1.0",
@@ -11,15 +11,10 @@
       "file": "essays/2026-12-25-abstraction.md",
       "title": "Abstraction",
       "date": "2026-12-25",
-      "lastEdited": "2026-12-27T12:33:42+08:00",
+      "lastEdited": "2026-12-27T13:07:45+08:00",
       "lastEditedSource": "git",
-      "lastCommit": "e878114",
+      "lastCommit": "268711d",
       "summary": "Reflections on agentic AI as the latest layer of technological abstraction, and why understanding the underlying layers still matters.",
-      "tags": [
-        "ai",
-        "technology",
-        "thinking"
-      ],
       "wordCount": 387
     },
     {
@@ -27,15 +22,10 @@
       "file": "essays/2026-12-20-building-simple-tools.md",
       "title": "Building Simple Tools",
       "date": "2026-12-20",
-      "lastEdited": "2026-12-27T12:33:42+08:00",
+      "lastEdited": "2026-12-27T13:07:45+08:00",
       "lastEditedSource": "git",
-      "lastCommit": "e878114",
+      "lastCommit": "268711d",
       "summary": "Why small, focused utilities built on plain files tend to age better than sprawling frameworks and opaque platforms.",
-      "tags": [
-        "tools",
-        "software",
-        "design"
-      ],
       "wordCount": 343
     },
     {
@@ -43,15 +33,10 @@
       "file": "essays/2026-12-12-notes-as-plain-files.md",
       "title": "Notes as Plain Files",
       "date": "2026-12-12",
-      "lastEdited": "2026-12-27T12:33:42+08:00",
+      "lastEdited": "2026-12-27T13:07:45+08:00",
       "lastEditedSource": "git",
-      "lastCommit": "e878114",
+      "lastCommit": "268711d",
       "summary": "Treating personal essays and knowledge notes as durable Markdown files versioned in Git rather than locked inside a proprietary app.",
-      "tags": [
-        "notes",
-        "obsidian",
-        "workflows"
-      ],
       "wordCount": 234
     }
   ]

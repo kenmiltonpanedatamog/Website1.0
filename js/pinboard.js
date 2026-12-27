@@ -1,12 +1,12 @@
 /**
- * Full Pinboard Page: type filter, tag filter, live search, and native <dialog> lightbox
+ * Full Pinboard Page: keeps Identity + Navbar + Bio on top,
+ * type filters (All, Notes, Links, Images — no quotes, no tags), search, and native <dialog> lightbox.
  */
 (function () {
   'use strict';
 
   let allPins = [];
   let activeType = 'all';
-  let activeTag = '';
   let searchQuery = '';
   let lightbox = null;
 
@@ -15,17 +15,20 @@
 
     try {
       const site = await window.SiteApp.loadSiteConfig();
-      const backName = document.getElementById('back-owner-name');
-      if (backName && site.name) backName.textContent = site.name;
       document.title = `Pinboard — ${site.siteTitle || site.name || 'Website'}`;
+      window.SiteApp.renderIdentityAndBio(site, lightbox);
       window.SiteApp.renderFooter(site);
     } catch {
       // Non-fatal
     }
 
     try {
-      allPins = await window.SiteApp.loadPins();
-      buildTagFilters();
+      const rawPins = await window.SiteApp.loadPins();
+      const allowed = new Set(['note', 'link', 'image']);
+      allPins = (Array.isArray(rawPins) ? rawPins : []).map((p) => ({
+        ...p,
+        type: allowed.has(p.type) ? p.type : 'note',
+      }));
       wireControls();
       renderPins();
     } catch (err) {
@@ -33,35 +36,6 @@
       if (board) {
         board.innerHTML = `<div class="status-box status-box--error">Could not load pins: ${window.ObsidianMarkdown.escapeHtml(err.message)}</div>`;
       }
-    }
-  }
-
-  function buildTagFilters() {
-    const wrap = document.getElementById('tag-filters');
-    if (!wrap) return;
-    const tagSet = new Set();
-    for (const p of allPins) {
-      if (Array.isArray(p.tags)) {
-        p.tags.forEach((t) => tagSet.add(t));
-      }
-    }
-    const tags = Array.from(tagSet).sort();
-    wrap.innerHTML = '';
-
-    for (const tag of tags) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'tag-pill';
-      btn.setAttribute('aria-pressed', 'false');
-      btn.textContent = `#${tag}`;
-      btn.addEventListener('click', () => {
-        activeTag = activeTag === tag ? '' : tag;
-        wrap.querySelectorAll('button').forEach((b) => {
-          b.setAttribute('aria-pressed', b.textContent === `#${activeTag}` ? 'true' : 'false');
-        });
-        renderPins();
-      });
-      wrap.appendChild(btn);
     }
   }
 
@@ -91,9 +65,8 @@
 
     const filtered = allPins.filter((pin) => {
       if (activeType !== 'all' && pin.type !== activeType) return false;
-      if (activeTag && (!Array.isArray(pin.tags) || !pin.tags.includes(activeTag))) return false;
       if (searchQuery) {
-        const hay = `${pin.title || ''} ${pin.body || ''} ${pin.source || ''} ${(pin.tags || []).join(' ')}`.toLowerCase();
+        const hay = `${pin.title || ''} ${pin.body || ''} ${pin.source || ''} ${pin.url || ''}`.toLowerCase();
         if (!hay.includes(searchQuery)) return false;
       }
       return true;

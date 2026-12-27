@@ -29,6 +29,8 @@ SITE_JSON_PATH = DATA_DIR / "site.json"
 PINS_JSON_PATH = DATA_DIR / "pins.json"
 ESSAYS_DIR = REPO_ROOT / "essays"
 ESSAYS_INDEX_PATH = ESSAYS_DIR / "index.json"
+PROJECTS_DIR = REPO_ROOT / "projects"
+PROJECTS_INDEX_PATH = PROJECTS_DIR / "index.json"
 ASSETS_DIR = REPO_ROOT / "assets"
 UPLOADS_DIR = ASSETS_DIR / "uploads"
 BUILD_INDEX_SCRIPT = REPO_ROOT / "scripts" / "build_essays_index.py"
@@ -42,7 +44,11 @@ SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$")
 DATA_URL_RE = re.compile(
     r"^data:([a-zA-Z0-9.+/-]+)(?:;[a-zA-Z0-9=._-]+)*;base64,([A-Za-z0-9+/=\s]+)$"
 )
-VALID_PIN_TYPES = {"note", "quote", "link", "image"}
+SAFE_LINK_RE = re.compile(
+    r"^(https?://\S+|mailto:\S+|/\S*|\.{1,2}/\S*|[a-zA-Z0-9_\-./]+(\?[^#\s]*)?(#[^\s]*)?)$",
+    re.IGNORECASE,
+)
+VALID_PIN_TYPES = {"note", "link", "image"}
 ALLOWED_UPLOAD_MIMES = {
     "image/png": ".png",
     "image/jpeg": ".jpg",
@@ -88,13 +94,26 @@ def validate_slug(slug: str) -> str:
     return cleaned
 
 
-def slugify_title(title: str) -> str:
+def validate_optional_link(raw_link: Any) -> str:
+    if raw_link is None:
+        return ""
+    cleaned = str(raw_link).strip()
+    if not cleaned:
+        return ""
+    if not SAFE_LINK_RE.match(cleaned) or cleaned.lower().startswith("javascript:"):
+        raise ValueError(
+            "Invalid link URL. Use an http(s):// URL or a safe relative path."
+        )
+    return cleaned
+
+
+def slugify_title(title: str, fallback: str = "item") -> str:
     lowered = title.lower()
     lowered = re.sub(r"[^a-z0-9]+", "-", lowered)
     lowered = lowered.strip("-")
     if not lowered:
-        return "essay"
-    return lowered[:80].rstrip("-") or "essay"
+        return fallback
+    return lowered[:80].rstrip("-") or fallback
 
 
 def yaml_scalar(value: str) -> str:
@@ -117,24 +136,23 @@ def yaml_scalar(value: str) -> str:
     return s
 
 
-def serialize_essay_markdown(
+def serialize_markdown_doc(
     *,
     title: str,
     date_str: str,
-    tags: list[str],
     summary: str,
     draft: bool,
     body: str,
+    link: str = "",
 ) -> str:
+    """Serialize clean YAML frontmatter + Markdown body (no tags)."""
     lines = [
         "---",
         f"title: {yaml_scalar(title)}",
         f"date: {date_str}",
     ]
-    clean_tags = [t.strip() for t in tags if t.strip()]
-    if clean_tags:
-        formatted_tags = ", ".join(yaml_scalar(t) for t in clean_tags)
-        lines.append(f"tags: [{formatted_tags}]")
+    if link.strip():
+        lines.append(f"link: {yaml_scalar(link.strip())}")
     if summary.strip():
         lines.append(f"summary: {yaml_scalar(summary.strip())}")
     if draft:
@@ -147,30 +165,15 @@ def serialize_essay_markdown(
     return "\n".join(lines) + "\n"
 
 
-def normalize_tags(raw_tags: Any) -> list[str]:
-    if raw_tags is None:
-        return []
-    if isinstance(raw_tags, list):
-        items = [str(item).strip() for item in raw_tags]
-    elif isinstance(raw_tags, str):
-        items = [part.strip() for part in raw_tags.split(",")]
-    else:
-        return []
-    seen: set[str] = set()
-    result: list[str] = []
-    for item in items:
-        if not item:
-            continue
-        key = item.lower()
-        if key not in seen:
-            seen.add(key)
-            result.append(item)
-    return result
-
-
-def read_essay_record(path: Path, include_body: bool = False) -> dict[str, Any]:
+def read_collection_record(
+    path: Path,
+    *,
+    rel_prefix: str,
+    include_body: bool = False,
+    include_link: bool = False,
+) -> dict[str, Any]:
     raw_text = path.read_text(encoding="utf-8")
-    rel_path = f"essays/{path.name}"
+    rel_path = f"{rel_prefix}/{path.name}"
     try:
         frontmatter, body = essay_builder.parse_yaml_frontmatter(raw_text)
     except ValueError:
@@ -180,7 +183,6 @@ def read_essay_record(path: Path, include_body: bool = False) -> dict[str, Any]:
     date_val = str(frontmatter.get("date") or "").strip()
     raw_summary = frontmatter.get("summary")
     summary = raw_summary.strip() if isinstance(raw_summary, str) else ""
-    tags = essay_builder.parse_tags(frontmatter.get("tags"))
     draft = essay_builder.parse_bool(frontmatter.get("draft", False))
     word_count = essay_builder.count_words(body)
 
@@ -200,30 +202,42 @@ def read_essay_record(path: Path, include_body: bool = False) -> dict[str, Any]:
         "title": title,
         "date": date_val,
         "summary": summary,
-        "tags": tags,
         "draft": draft,
         "lastEdited": last_edited,
         "lastEditedSource": last_edited_source,
         "lastCommit": last_commit,
         "wordCount": word_count,
     }
+    if include_link:
+        raw_link = frontmatter.get("link") or frontmatter.get("url") or ""
+        record["link"] = raw_link.strip() if isinstance(raw_link, str) else ""
     if include_body:
         record["body"] = body
         record["raw"] = raw_text
     return record
 
 
-def list_all_essays() -> list[dict[str, Any]]:
-    if not ESSAYS_DIR.is_dir():
+def list_collection_records(
+    collection_dir: Path, *, rel_prefix: str, include_link: bool = False
+) -> list[dict[str, Any]]:
+    if not collection_dir.is_dir():
         return []
     md_files = sorted(
         p
-        for p in ESSAYS_DIR.glob("*.md")
+        for p in collection_dir.glob("*.md")
         if p.is_file()
         and p.name.lower() != "readme.md"
         and not p.name.startswith("_")
     )
-    items = [read_essay_record(p, include_body=False) for p in md_files]
+    items = [
+        read_collection_record(
+            p,
+            rel_prefix=rel_prefix,
+            include_body=False,
+            include_link=include_link,
+        )
+        for p in md_files
+    ]
     items.sort(key=lambda item: item["file"])
     items.sort(
         key=lambda item: essay_builder.iso_to_epoch(item["lastEdited"]), reverse=True
@@ -232,7 +246,7 @@ def list_all_essays() -> list[dict[str, Any]]:
     return items
 
 
-def run_build_essays_index() -> dict[str, Any]:
+def run_build_indexes() -> dict[str, Any]:
     proc = subprocess.run(
         [sys.executable, str(BUILD_INDEX_SCRIPT)],
         cwd=REPO_ROOT,
@@ -241,11 +255,19 @@ def run_build_essays_index() -> dict[str, Any]:
         check=False,
     )
     essay_count = 0
+    project_count = 0
     if ESSAYS_INDEX_PATH.is_file():
         try:
             idx_data = json.loads(ESSAYS_INDEX_PATH.read_text(encoding="utf-8"))
             if isinstance(idx_data.get("essays"), list):
                 essay_count = len(idx_data["essays"])
+        except (OSError, json.JSONDecodeError):
+            pass
+    if PROJECTS_INDEX_PATH.is_file():
+        try:
+            proj_data = json.loads(PROJECTS_INDEX_PATH.read_text(encoding="utf-8"))
+            if isinstance(proj_data.get("projects"), list):
+                project_count = len(proj_data["projects"])
         except (OSError, json.JSONDecodeError):
             pass
     return {
@@ -254,12 +276,11 @@ def run_build_essays_index() -> dict[str, Any]:
         "stdout": proc.stdout.strip(),
         "stderr": proc.stderr.strip(),
         "essayCount": essay_count,
+        "projectCount": project_count,
     }
 
 
-def run_cmd(
-    args: list[str], *, timeout: int = 15
-) -> tuple[int, str, str]:
+def run_cmd(args: list[str], *, timeout: int = 15) -> tuple[int, str, str]:
     try:
         proc = subprocess.run(
             args,
@@ -279,18 +300,13 @@ def run_cmd(
 
 
 def sanitize_remote_url(url: str) -> str:
-    # Strip any embedded credentials if present (e.g. https://token@github.com/...)
     return re.sub(r"(https?://)[^@\s/]+@", r"\1", url.strip())
 
 
 def parse_owner_repo(remote_url: str) -> tuple[str, str] | None:
-    patterns = [
-        r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?$",
-    ]
-    for pattern in patterns:
-        m = re.search(pattern, remote_url.strip())
-        if m:
-            return m.group(1), m.group(2)
+    m = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?$", remote_url.strip())
+    if m:
+        return m.group(1), m.group(2)
     return None
 
 
@@ -445,6 +461,7 @@ def validate_site_payload(payload: Any) -> dict[str, Any]:
         "repo": str(raw_gh.get("repo") or "Website1.0").strip(),
         "branch": str(raw_gh.get("branch") or "main").strip(),
         "essaysPath": str(raw_gh.get("essaysPath") or "essays").strip(),
+        "projectsPath": str(raw_gh.get("projectsPath") or "projects").strip(),
     }
 
     raw_bio = payload.get("bio")
@@ -453,6 +470,23 @@ def validate_site_payload(payload: Any) -> dict[str, Any]:
         if isinstance(raw_bio, list)
         else []
     )
+
+    raw_bio_images = payload.get("bioImages")
+    bio_images: list[dict[str, str]] = []
+    if isinstance(raw_bio_images, list):
+        for item in raw_bio_images:
+            if not isinstance(item, dict):
+                continue
+            src = str(item.get("src") or "").strip()
+            if not src:
+                continue
+            bio_images.append(
+                {
+                    "src": src,
+                    "alt": str(item.get("alt") or "").strip(),
+                    "caption": str(item.get("caption") or "").strip(),
+                }
+            )
 
     raw_socials = payload.get("socials")
     socials: list[dict[str, str]] = []
@@ -465,24 +499,6 @@ def validate_site_payload(payload: Any) -> dict[str, Any]:
             if label and url:
                 socials.append({"label": label, "url": url})
 
-    raw_projects = payload.get("projects")
-    projects: list[dict[str, str]] = []
-    if isinstance(raw_projects, list):
-        for item in raw_projects:
-            if not isinstance(item, dict):
-                continue
-            pname = str(item.get("name") or "").strip()
-            if not pname:
-                continue
-            projects.append(
-                {
-                    "name": pname,
-                    "description": str(item.get("description") or "").strip(),
-                    "url": str(item.get("url") or "").strip(),
-                    "year": str(item.get("year") or "").strip(),
-                }
-            )
-
     return {
         "siteTitle": site_title,
         "name": name,
@@ -490,8 +506,8 @@ def validate_site_payload(payload: Any) -> dict[str, Any]:
         "avatar": avatar,
         "github": github_cfg,
         "bio": bio,
+        "bioImages": bio_images,
         "socials": socials,
-        "projects": projects,
         "footerNote": footer_note,
     }
 
@@ -507,7 +523,7 @@ def validate_pins_payload(payload: Any) -> list[dict[str, Any]]:
         pin_type = str(raw.get("type") or "note").strip().lower()
         if pin_type not in VALID_PIN_TYPES:
             raise ValueError(
-                f"Pin #{idx} has invalid type '{pin_type}'. Expected one of: note, quote, link, image."
+                f"Pin #{idx} has invalid type '{pin_type}'. Expected one of: note, link, image."
             )
         title = str(raw.get("title") or "").strip()
         if not title:
@@ -529,7 +545,6 @@ def validate_pins_payload(payload: Any) -> list[dict[str, Any]]:
                 "url": str(raw.get("url") or "").strip(),
                 "source": str(raw.get("source") or "").strip(),
                 "image": str(raw.get("image") or "").strip(),
-                "tags": normalize_tags(raw.get("tags")),
                 "pinnedHome": bool(raw.get("pinnedHome", False)),
                 "date": date_str,
             }
@@ -551,7 +566,6 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(REPO_ROOT), **kwargs)
 
     def log_message(self, format: str, *args: Any) -> None:
-        # Compact structured server logging
         sys.stderr.write(f"[studio] {self.address_string()} - {format % args}\n")
 
     def send_json(self, status: int, data: Any) -> None:
@@ -583,7 +597,7 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
 
     def end_headers(self) -> None:
         path = urlparse(self.path).path
-        if path.startswith(("/api/", "/data/", "/essays/", "/editor/")):
+        if path.startswith(("/api/", "/data/", "/essays/", "/projects/", "/editor/")):
             self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
@@ -593,7 +607,6 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             return True
         if not parts:
             return False
-        # Block git internals, scripts, and backend server source from static HTTP downloads
         if parts[0] in {".git", ".github", "scripts"}:
             return True
         if parts == ["edit"]:
@@ -622,7 +635,6 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.FORBIDDEN, "Forbidden")
             return
 
-        # Double-check resolved static path stays inside REPO_ROOT
         translated = Path(self.translate_path(self.path))
         try:
             ensure_within(REPO_ROOT, translated)
@@ -652,6 +664,246 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             self.send_json(HTTPStatus.METHOD_NOT_ALLOWED, {"error": "Method not allowed."})
             return
         self.handle_api_delete(path)
+
+    # ------------------------------------------------------------------
+    # Shared Collection CRUD Helpers (Essays & Projects)
+    # ------------------------------------------------------------------
+    def _handle_collection_get_one(
+        self,
+        raw_slug: str,
+        *,
+        collection_dir: Path,
+        rel_prefix: str,
+        label: str,
+        include_link: bool,
+    ) -> None:
+        try:
+            slug = validate_slug(raw_slug)
+            target = ensure_within(collection_dir, collection_dir / f"{slug}.md")
+        except ValueError as exc:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        if not target.is_file():
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": f"{label} '{slug}' not found."})
+            return
+        self.send_json(
+            HTTPStatus.OK,
+            read_collection_record(
+                target,
+                rel_prefix=rel_prefix,
+                include_body=True,
+                include_link=include_link,
+            ),
+        )
+
+    def _handle_collection_create(
+        self,
+        payload: Any,
+        *,
+        collection_dir: Path,
+        rel_prefix: str,
+        label: str,
+        include_link: bool,
+    ) -> None:
+        if not isinstance(payload, dict):
+            self.send_json(
+                HTTPStatus.BAD_REQUEST, {"error": f"{label} payload must be a JSON object."}
+            )
+            return
+        title = str(payload.get("title") or "").strip()
+        if not title:
+            self.send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Title is required and cannot be empty."},
+            )
+            return
+        try:
+            date_str = validate_date(payload.get("date"))
+        except ValueError as exc:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        link_str = ""
+        if include_link:
+            try:
+                link_str = validate_optional_link(payload.get("link"))
+            except ValueError as exc:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+        raw_slug = str(payload.get("slug") or "").strip()
+        if raw_slug:
+            try:
+                slug = validate_slug(raw_slug)
+            except ValueError as exc:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+        else:
+            slug = f"{date_str}-{slugify_title(title, fallback=label.lower())}"
+
+        try:
+            collection_dir.mkdir(parents=True, exist_ok=True)
+            target_path = ensure_within(collection_dir, collection_dir / f"{slug}.md")
+        except ValueError as exc:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        summary = str(payload.get("summary") or "").strip()
+        draft = bool(payload.get("draft", False))
+        body = str(payload.get("body") or "")
+
+        content = serialize_markdown_doc(
+            title=title,
+            date_str=date_str,
+            summary=summary,
+            draft=draft,
+            body=body,
+            link=link_str,
+        )
+
+        with WRITE_LOCK:
+            if target_path.exists():
+                self.send_json(
+                    HTTPStatus.CONFLICT,
+                    {
+                        "error": f"A {label.lower()} with slug '{slug}' already exists. Choose a different title or custom slug."
+                    },
+                )
+                return
+            target_path.write_text(content, encoding="utf-8")
+            idx_result = run_build_indexes()
+
+        record = read_collection_record(
+            target_path,
+            rel_prefix=rel_prefix,
+            include_body=True,
+            include_link=include_link,
+        )
+        record["indexRebuilt"] = idx_result["ok"]
+        self.send_json(HTTPStatus.CREATED, record)
+
+    def _handle_collection_update(
+        self,
+        raw_slug: str,
+        payload: Any,
+        *,
+        collection_dir: Path,
+        rel_prefix: str,
+        label: str,
+        include_link: bool,
+    ) -> None:
+        if not isinstance(payload, dict):
+            self.send_json(
+                HTTPStatus.BAD_REQUEST, {"error": f"{label} payload must be a JSON object."}
+            )
+            return
+        try:
+            slug = validate_slug(raw_slug)
+            existing_path = ensure_within(collection_dir, collection_dir / f"{slug}.md")
+        except ValueError as exc:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if not existing_path.is_file():
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": f"{label} '{slug}' not found."})
+            return
+
+        title = str(payload.get("title") or "").strip()
+        if not title:
+            self.send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Title is required and cannot be empty."},
+            )
+            return
+
+        try:
+            date_str = validate_date(payload.get("date"))
+        except ValueError as exc:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        link_str = ""
+        if include_link:
+            try:
+                link_str = validate_optional_link(payload.get("link"))
+            except ValueError as exc:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+        summary = str(payload.get("summary") or "").strip()
+        draft = bool(payload.get("draft", False))
+        body = str(payload.get("body") or "")
+
+        new_slug_raw = payload.get("newSlug")
+        target_slug = slug
+        if isinstance(new_slug_raw, str) and new_slug_raw.strip() and new_slug_raw.strip() != slug:
+            try:
+                target_slug = validate_slug(new_slug_raw)
+            except ValueError as exc:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+        try:
+            target_path = ensure_within(collection_dir, collection_dir / f"{target_slug}.md")
+        except ValueError as exc:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        content = serialize_markdown_doc(
+            title=title,
+            date_str=date_str,
+            summary=summary,
+            draft=draft,
+            body=body,
+            link=link_str,
+        )
+
+        with WRITE_LOCK:
+            if target_slug != slug and target_path.exists():
+                self.send_json(
+                    HTTPStatus.CONFLICT,
+                    {"error": f"Cannot rename: {label.lower()} '{target_slug}' already exists."},
+                )
+                return
+            target_path.write_text(content, encoding="utf-8")
+            if target_slug != slug and existing_path.exists():
+                existing_path.unlink()
+            idx_result = run_build_indexes()
+
+        record = read_collection_record(
+            target_path,
+            rel_prefix=rel_prefix,
+            include_body=True,
+            include_link=include_link,
+        )
+        record["indexRebuilt"] = idx_result["ok"]
+        self.send_json(HTTPStatus.OK, record)
+
+    def _handle_collection_delete(
+        self,
+        raw_slug: str,
+        *,
+        collection_dir: Path,
+        label: str,
+    ) -> None:
+        try:
+            slug = validate_slug(raw_slug)
+            target = ensure_within(collection_dir, collection_dir / f"{slug}.md")
+        except ValueError as exc:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        with WRITE_LOCK:
+            if not target.is_file():
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": f"{label} '{slug}' not found."})
+                return
+            target.unlink()
+            idx_result = run_build_indexes()
+
+        self.send_json(
+            HTTPStatus.OK,
+            {"ok": True, "slug": slug, "indexRebuilt": idx_result["ok"]},
+        )
 
     # ------------------------------------------------------------------
     # API Handlers
@@ -688,21 +940,39 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/essays":
-            self.send_json(HTTPStatus.OK, list_all_essays())
+            self.send_json(
+                HTTPStatus.OK,
+                list_collection_records(ESSAYS_DIR, rel_prefix="essays", include_link=False),
+            )
             return
 
         if path.startswith("/api/essays/"):
             raw_slug = unquote(path[len("/api/essays/") :])
-            try:
-                slug = validate_slug(raw_slug)
-                target = ensure_within(ESSAYS_DIR, ESSAYS_DIR / f"{slug}.md")
-            except ValueError as exc:
-                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                return
-            if not target.is_file():
-                self.send_json(HTTPStatus.NOT_FOUND, {"error": f"Essay '{slug}' not found."})
-                return
-            self.send_json(HTTPStatus.OK, read_essay_record(target, include_body=True))
+            self._handle_collection_get_one(
+                raw_slug,
+                collection_dir=ESSAYS_DIR,
+                rel_prefix="essays",
+                label="Essay",
+                include_link=False,
+            )
+            return
+
+        if path == "/api/projects":
+            self.send_json(
+                HTTPStatus.OK,
+                list_collection_records(PROJECTS_DIR, rel_prefix="projects", include_link=True),
+            )
+            return
+
+        if path.startswith("/api/projects/"):
+            raw_slug = unquote(path[len("/api/projects/") :])
+            self._handle_collection_get_one(
+                raw_slug,
+                collection_dir=PROJECTS_DIR,
+                rel_prefix="projects",
+                label="Project",
+                include_link=True,
+            )
             return
 
         if path == "/api/github/status":
@@ -753,78 +1023,26 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
 
         if path.startswith("/api/essays/"):
             raw_slug = unquote(path[len("/api/essays/") :])
-            if not isinstance(payload, dict):
-                self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Essay payload must be a JSON object."})
-                return
-            try:
-                slug = validate_slug(raw_slug)
-                existing_path = ensure_within(ESSAYS_DIR, ESSAYS_DIR / f"{slug}.md")
-            except ValueError as exc:
-                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                return
-
-            if not existing_path.is_file():
-                self.send_json(HTTPStatus.NOT_FOUND, {"error": f"Essay '{slug}' not found."})
-                return
-
-            title = str(payload.get("title") or "").strip()
-            if not title:
-                self.send_json(
-                    HTTPStatus.BAD_REQUEST,
-                    {"error": "Title is required and cannot be empty."},
-                )
-                return
-
-            try:
-                date_str = validate_date(payload.get("date"))
-            except ValueError as exc:
-                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                return
-
-            summary = str(payload.get("summary") or "").strip()
-            tags = normalize_tags(payload.get("tags"))
-            draft = bool(payload.get("draft", False))
-            body = str(payload.get("body") or "")
-
-            new_slug_raw = payload.get("newSlug")
-            target_slug = slug
-            if isinstance(new_slug_raw, str) and new_slug_raw.strip() and new_slug_raw.strip() != slug:
-                try:
-                    target_slug = validate_slug(new_slug_raw)
-                except ValueError as exc:
-                    self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                    return
-
-            try:
-                target_path = ensure_within(ESSAYS_DIR, ESSAYS_DIR / f"{target_slug}.md")
-            except ValueError as exc:
-                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                return
-
-            content = serialize_essay_markdown(
-                title=title,
-                date_str=date_str,
-                tags=tags,
-                summary=summary,
-                draft=draft,
-                body=body,
+            self._handle_collection_update(
+                raw_slug,
+                payload,
+                collection_dir=ESSAYS_DIR,
+                rel_prefix="essays",
+                label="Essay",
+                include_link=False,
             )
+            return
 
-            with WRITE_LOCK:
-                if target_slug != slug and target_path.exists():
-                    self.send_json(
-                        HTTPStatus.CONFLICT,
-                        {"error": f"Cannot rename: essay '{target_slug}' already exists."},
-                    )
-                    return
-                target_path.write_text(content, encoding="utf-8")
-                if target_slug != slug and existing_path.exists():
-                    existing_path.unlink()
-                idx_result = run_build_essays_index()
-
-            record = read_essay_record(target_path, include_body=True)
-            record["indexRebuilt"] = idx_result["ok"]
-            self.send_json(HTTPStatus.OK, record)
+        if path.startswith("/api/projects/"):
+            raw_slug = unquote(path[len("/api/projects/") :])
+            self._handle_collection_update(
+                raw_slug,
+                payload,
+                collection_dir=PROJECTS_DIR,
+                rel_prefix="projects",
+                label="Project",
+                include_link=True,
+            )
             return
 
         self.send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown API endpoint: {path}"})
@@ -840,66 +1058,23 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/essays":
-            if not isinstance(payload, dict):
-                self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Essay payload must be a JSON object."})
-                return
-            title = str(payload.get("title") or "").strip()
-            if not title:
-                self.send_json(
-                    HTTPStatus.BAD_REQUEST,
-                    {"error": "Title is required and cannot be empty."},
-                )
-                return
-            try:
-                date_str = validate_date(payload.get("date"))
-            except ValueError as exc:
-                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                return
-
-            raw_slug = str(payload.get("slug") or "").strip()
-            if raw_slug:
-                try:
-                    slug = validate_slug(raw_slug)
-                except ValueError as exc:
-                    self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                    return
-            else:
-                slug = f"{date_str}-{slugify_title(title)}"
-
-            try:
-                ESSAYS_DIR.mkdir(parents=True, exist_ok=True)
-                target_path = ensure_within(ESSAYS_DIR, ESSAYS_DIR / f"{slug}.md")
-            except ValueError as exc:
-                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                return
-
-            summary = str(payload.get("summary") or "").strip()
-            tags = normalize_tags(payload.get("tags"))
-            draft = bool(payload.get("draft", False))
-            body = str(payload.get("body") or "")
-
-            content = serialize_essay_markdown(
-                title=title,
-                date_str=date_str,
-                tags=tags,
-                summary=summary,
-                draft=draft,
-                body=body,
+            self._handle_collection_create(
+                payload,
+                collection_dir=ESSAYS_DIR,
+                rel_prefix="essays",
+                label="Essay",
+                include_link=False,
             )
+            return
 
-            with WRITE_LOCK:
-                if target_path.exists():
-                    self.send_json(
-                        HTTPStatus.CONFLICT,
-                        {"error": f"An essay with slug '{slug}' already exists. Choose a different title or custom slug."},
-                    )
-                    return
-                target_path.write_text(content, encoding="utf-8")
-                idx_result = run_build_essays_index()
-
-            record = read_essay_record(target_path, include_body=True)
-            record["indexRebuilt"] = idx_result["ok"]
-            self.send_json(HTTPStatus.CREATED, record)
+        if path == "/api/projects":
+            self._handle_collection_create(
+                payload,
+                collection_dir=PROJECTS_DIR,
+                rel_prefix="projects",
+                label="Project",
+                include_link=True,
+            )
             return
 
         if path == "/api/upload":
@@ -943,7 +1118,6 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             orig_stem = Path(orig_name).stem
             orig_ext = Path(orig_name).suffix.lower()
             ext = orig_ext if orig_ext in ALLOWED_UPLOAD_EXTS else ALLOWED_UPLOAD_MIMES[mime]
-            # Keep extension consistent with mime for safety
             if mime == "image/svg+xml":
                 ext = ".svg"
             elif mime == "image/png":
@@ -984,7 +1158,7 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/rebuild-index":
             with WRITE_LOCK:
-                result = run_build_essays_index()
+                result = run_build_indexes()
             status = HTTPStatus.OK if result["ok"] else HTTPStatus.INTERNAL_SERVER_ERROR
             self.send_json(status, result)
             return
@@ -1014,7 +1188,7 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
                 rc_pull, out_pull, err_pull = run_cmd(
                     ["git", "pull", "--rebase", "origin", branch], timeout=45
                 )
-                idx_result = run_build_essays_index() if rc_pull == 0 else None
+                idx_result = run_build_indexes() if rc_pull == 0 else None
 
             output = "\n".join(part for part in [out_pull.strip(), err_pull.strip()] if part)
             if rc_pull != 0:
@@ -1055,24 +1229,24 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
                 if rc_email == 0 and out_email.strip():
                     logs.append(f"git user.email: {out_email.strip()}")
 
-                # 2. Rebuild essays/index.json first to validate all essays
-                idx1 = run_build_essays_index()
+                # 2. Rebuild essays/index.json and projects/index.json first to validate all Markdown
+                idx1 = run_build_indexes()
                 if idx1["stdout"]:
                     logs.append(idx1["stdout"])
                 if not idx1["ok"]:
-                    err_text = idx1["stderr"] or "Failed to build essays/index.json"
+                    err_text = idx1["stderr"] or "Failed to build essays/index.json & projects/index.json"
                     logs.append(err_text)
                     self.send_json(
                         HTTPStatus.BAD_REQUEST,
                         {
                             "ok": False,
-                            "error": f"Essay index validation failed: {err_text}",
+                            "error": f"Index validation failed: {err_text}",
                             "output": "\n".join(logs),
                         },
                     )
                     return
 
-                # 3. Stage changes
+                # 3. Stage all site & content changes (including essays.html, projects.html, project.html, projects/, essays/, data/, assets/)
                 rc_add, out_add, err_add = run_cmd(["git", "add", "-A"], timeout=15)
                 if rc_add != 0:
                     logs.append(err_add.strip() or out_add.strip())
@@ -1109,19 +1283,32 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
                         return
                     committed = True
 
-                    # Refresh essays/index.json to pick up the brand-new commit timestamp and amend if updated
-                    idx2 = run_build_essays_index()
+                    # Refresh both essays/index.json and projects/index.json to capture new commit timestamps
+                    idx2 = run_build_indexes()
                     if idx2["ok"]:
                         rc_idx_diff, _, _ = run_cmd(
-                            ["git", "diff", "--quiet", "--", "essays/index.json"], timeout=5
+                            [
+                                "git",
+                                "diff",
+                                "--quiet",
+                                "--",
+                                "essays/index.json",
+                                "projects/index.json",
+                            ],
+                            timeout=5,
                         )
                         if rc_idx_diff != 0:
-                            run_cmd(["git", "add", "essays/index.json"], timeout=10)
+                            run_cmd(
+                                ["git", "add", "essays/index.json", "projects/index.json"],
+                                timeout=10,
+                            )
                             rc_am, out_am, err_am = run_cmd(
                                 ["git", "commit", "--amend", "--no-edit"], timeout=20
                             )
                             if rc_am == 0:
-                                logs.append("Refreshed essays/index.json with new commit timestamp.")
+                                logs.append(
+                                    "Refreshed essays/index.json and projects/index.json with new commit timestamps."
+                                )
                             else:
                                 logs.append(err_am.strip() or out_am.strip())
                 else:
@@ -1182,23 +1369,19 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
     def handle_api_delete(self, path: str) -> None:
         if path.startswith("/api/essays/"):
             raw_slug = unquote(path[len("/api/essays/") :])
-            try:
-                slug = validate_slug(raw_slug)
-                target = ensure_within(ESSAYS_DIR, ESSAYS_DIR / f"{slug}.md")
-            except ValueError as exc:
-                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                return
+            self._handle_collection_delete(
+                raw_slug,
+                collection_dir=ESSAYS_DIR,
+                label="Essay",
+            )
+            return
 
-            with WRITE_LOCK:
-                if not target.is_file():
-                    self.send_json(HTTPStatus.NOT_FOUND, {"error": f"Essay '{slug}' not found."})
-                    return
-                target.unlink()
-                idx_result = run_build_essays_index()
-
-            self.send_json(
-                HTTPStatus.OK,
-                {"ok": True, "slug": slug, "indexRebuilt": idx_result["ok"]},
+        if path.startswith("/api/projects/"):
+            raw_slug = unquote(path[len("/api/projects/") :])
+            self._handle_collection_delete(
+                raw_slug,
+                collection_dir=PROJECTS_DIR,
+                label="Project",
             )
             return
 
@@ -1206,7 +1389,6 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
 
 
 def main(argv: list[str] | None = None) -> int:
-    # Ensure modern MIME types are registered
     mimetypes.add_type("image/svg+xml", ".svg")
     mimetypes.add_type("image/webp", ".webp")
     mimetypes.add_type("text/markdown; charset=utf-8", ".md")

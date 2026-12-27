@@ -1,7 +1,6 @@
 ---
 title: Notes as Plain Files
 date: 2026-12-12
-tags: [notes, obsidian, workflows]
 summary: Treating personal essays and knowledge notes as durable Markdown files versioned in Git rather than locked inside a proprietary app.
 ---
 

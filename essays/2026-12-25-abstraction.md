@@ -1,7 +1,6 @@
 ---
 title: Abstraction
 date: 2026-12-25
-tags: [ai, technology, thinking]
 summary: Reflections on agentic AI as the latest layer of technological abstraction, and why understanding the underlying layers still matters.
 ---
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build essays/index.json from Markdown essays with YAML frontmatter and Git metadata."""
+"""Build essays/index.json and projects/index.json from Markdown files and Git metadata."""
 
 from __future__ import annotations
 
@@ -15,8 +15,13 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ESSAYS_DIR = REPO_ROOT / "essays"
-INDEX_PATH = ESSAYS_DIR / "index.json"
+ESSAYS_INDEX_PATH = ESSAYS_DIR / "index.json"
+PROJECTS_DIR = REPO_ROOT / "projects"
+PROJECTS_INDEX_PATH = PROJECTS_DIR / "index.json"
 SITE_CONFIG_PATH = REPO_ROOT / "data" / "site.json"
+
+# Backwards-compatible alias
+INDEX_PATH = ESSAYS_INDEX_PATH
 
 DEFAULT_REPO = {
     "owner": "kenmiltonpanedatamog",
@@ -137,7 +142,6 @@ def parse_yaml_frontmatter(raw_text: str) -> tuple[dict[str, Any], str]:
         raw_val = match.group(2).strip()
 
         if raw_val == "":
-            # Could be a block list or empty value
             items: list[str] = []
             j = i + 1
             while j < len(fm_lines):
@@ -146,9 +150,9 @@ def parse_yaml_frontmatter(raw_text: str) -> tuple[dict[str, Any], str]:
                 if not next_stripped or next_stripped.startswith("#"):
                     j += 1
                     continue
-                if re.match(r"^\s*-\s+(.*)$", next_line):
-                    item_val = re.match(r"^\s*-\s+(.*)$", next_line).group(1)  # type: ignore[union-attr]
-                    token = unquote_yaml_scalar(item_val)
+                list_match = re.match(r"^\s*-\s+(.*)$", next_line)
+                if list_match:
+                    token = unquote_yaml_scalar(list_match.group(1))
                     if token:
                         items.append(token)
                     j += 1
@@ -216,28 +220,19 @@ def parse_tags(value: Any) -> list[str]:
 
 
 def strip_markdown(text: str) -> str:
-    # Remove HTML comments
     text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
-    # Replace images ![alt](url) -> alt
     text = re.sub(r"!\[([^\]]*)\]\([^)]+\)", r"\1", text)
-    # Replace links [label](url) -> label
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    # Replace Obsidian wikilinks [[target|alias]] -> alias, [[target]] -> target
     text = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", text)
     text = re.sub(r"\[\[([^\]]+)\]\]", r"\1", text)
-    # Remove footnote references [^1]
     text = re.sub(r"\[\^[^\]]+\]", "", text)
-    # Strip inline code backticks
     text = re.sub(r"`([^`]+)`", r"\1", text)
-    # Strip bold/italic/strikethrough/highlight markers
     text = re.sub(r"(\*\*|__|~~|==)(.*?)\1", r"\2", text)
     text = re.sub(r"(?<!\w)[*_]([^*_]+)[*_](?!\w)", r"\1", text)
-    # Collapse whitespace
     return re.sub(r"\s+", " ", text).strip()
 
 
 def derive_summary(body: str, max_chars: int = 160) -> str:
-    # Remove fenced code blocks first
     cleaned = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
     cleaned = re.sub(r"~~~.*?~~~", "", cleaned, flags=re.DOTALL)
 
@@ -247,14 +242,9 @@ def derive_summary(body: str, max_chars: int = 160) -> str:
         if not lines:
             continue
         first = lines[0]
-        # Skip headings, callouts/blockquotes, horizontal rules, tables, footnote defs
-        if first.startswith("#"):
-            continue
-        if first.startswith(">"):
+        if first.startswith("#") or first.startswith(">") or first.startswith("|"):
             continue
         if re.match(r"^([-*_])\1{2,}$", first):
-            continue
-        if first.startswith("|"):
             continue
         if re.match(r"^\[\^[^\]]+\]:", first):
             continue
@@ -272,7 +262,6 @@ def derive_summary(body: str, max_chars: int = 160) -> str:
 
 
 def count_words(body: str) -> int:
-    # Exclude fenced code delimiters but keep code tokens; strip markdown syntax lightly
     cleaned = re.sub(r"```[^\n]*", "", body)
     cleaned = re.sub(r"<!--.*?-->", "", cleaned, flags=re.DOTALL)
     cleaned = re.sub(r"^\[\^[^\]]+\]:\s*", "", cleaned, flags=re.MULTILINE)
@@ -309,24 +298,32 @@ def iso_to_epoch(iso_str: str) -> float:
         return 0.0
 
 
-def build_index(include_drafts: bool = False, skip_invalid: bool = False) -> int:
-    if not ESSAYS_DIR.is_dir():
-        print(f"Error: essays directory not found at {ESSAYS_DIR}", file=sys.stderr)
-        return 1
+def build_collection_index(
+    *,
+    collection_dir: Path,
+    rel_prefix: str,
+    list_key: str,
+    label_singular: str,
+    include_link: bool = False,
+    include_drafts: bool = False,
+    skip_invalid: bool = False,
+) -> int:
+    collection_dir.mkdir(parents=True, exist_ok=True)
+    index_path = collection_dir / "index.json"
 
     md_files = sorted(
         p
-        for p in ESSAYS_DIR.glob("*.md")
+        for p in collection_dir.glob("*.md")
         if p.is_file()
         and p.name.lower() != "readme.md"
         and not p.name.startswith("_")
     )
 
-    essays: list[dict[str, Any]] = []
+    items: list[dict[str, Any]] = []
     errors: list[str] = []
 
     for path in md_files:
-        rel_path = f"essays/{path.name}"
+        rel_path = f"{rel_prefix}/{path.name}"
         try:
             raw_text = path.read_text(encoding="utf-8")
             frontmatter, body = parse_yaml_frontmatter(raw_text)
@@ -357,7 +354,6 @@ def build_index(include_drafts: bool = False, skip_invalid: bool = False) -> int
                 if isinstance(raw_summary, str) and raw_summary.strip()
                 else derive_summary(body)
             )
-            tags = parse_tags(frontmatter.get("tags"))
             word_count = count_words(body)
 
             git_meta = get_git_metadata(rel_path)
@@ -370,24 +366,26 @@ def build_index(include_drafts: bool = False, skip_invalid: bool = False) -> int
                 last_edited_source = "filesystem"
                 last_commit = ""
 
-            essays.append(
-                {
-                    "slug": path.stem,
-                    "file": rel_path,
-                    "title": title,
-                    "date": date_str,
-                    "lastEdited": last_edited,
-                    "lastEditedSource": last_edited_source,
-                    "lastCommit": last_commit,
-                    "summary": summary,
-                    "tags": tags,
-                    "wordCount": word_count,
-                }
-            )
+            entry: dict[str, Any] = {
+                "slug": path.stem,
+                "file": rel_path,
+                "title": title,
+                "date": date_str,
+                "lastEdited": last_edited,
+                "lastEditedSource": last_edited_source,
+                "lastCommit": last_commit,
+                "summary": summary,
+                "wordCount": word_count,
+            }
+            if include_link:
+                raw_link = frontmatter.get("link") or frontmatter.get("url") or ""
+                entry["link"] = raw_link.strip() if isinstance(raw_link, str) else ""
+
+            items.append(entry)
         except ValueError as exc:
             msg = f"{rel_path}: {exc}"
             if skip_invalid:
-                print(f"Warning: skipping invalid essay {msg}", file=sys.stderr)
+                print(f"Warning: skipping invalid {label_singular} {msg}", file=sys.stderr)
             else:
                 errors.append(msg)
 
@@ -396,10 +394,9 @@ def build_index(include_drafts: bool = False, skip_invalid: bool = False) -> int
             print(f"Error: {err}", file=sys.stderr)
         return 1
 
-    # Sort newest-first by date, tie-break by lastEdited descending, then filename ascending
-    essays.sort(key=lambda item: item["file"])
-    essays.sort(key=lambda item: iso_to_epoch(item["lastEdited"]), reverse=True)
-    essays.sort(key=lambda item: item["date"], reverse=True)
+    items.sort(key=lambda item: item["file"])
+    items.sort(key=lambda item: iso_to_epoch(item["lastEdited"]), reverse=True)
+    items.sort(key=lambda item: item["date"], reverse=True)
 
     generated_at = (
         datetime.now(timezone.utc)
@@ -411,36 +408,58 @@ def build_index(include_drafts: bool = False, skip_invalid: bool = False) -> int
     payload = {
         "generatedAt": generated_at,
         "repo": load_repo_metadata(),
-        "essays": essays,
+        list_key: items,
     }
 
-    INDEX_PATH.write_text(
+    index_path.write_text(
         json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
 
-    git_count = sum(1 for e in essays if e["lastEditedSource"] == "git")
-    fs_count = len(essays) - git_count
+    git_count = sum(1 for item in items if item["lastEditedSource"] == "git")
+    fs_count = len(items) - git_count
     print(
-        f"Wrote {INDEX_PATH} with {len(essays)} essay(s) "
+        f"Wrote {index_path} with {len(items)} {label_singular}(s) "
         f"({git_count} git-timestamped, {fs_count} filesystem fallback)."
     )
     return 0
 
 
+def build_index(include_drafts: bool = False, skip_invalid: bool = False) -> int:
+    rc_essays = build_collection_index(
+        collection_dir=ESSAYS_DIR,
+        rel_prefix="essays",
+        list_key="essays",
+        label_singular="essay",
+        include_link=False,
+        include_drafts=include_drafts,
+        skip_invalid=skip_invalid,
+    )
+    rc_projects = build_collection_index(
+        collection_dir=PROJECTS_DIR,
+        rel_prefix="projects",
+        list_key="projects",
+        label_singular="project",
+        include_link=True,
+        include_drafts=include_drafts,
+        skip_invalid=skip_invalid,
+    )
+    return 0 if (rc_essays == 0 and rc_projects == 0) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build essays/index.json from essays/*.md and Git history."
+        description="Build essays/index.json and projects/index.json from Markdown and Git history."
     )
     parser.add_argument(
         "--include-drafts",
         action="store_true",
-        help="Include essays marked with 'draft: true' in frontmatter.",
+        help="Include items marked with 'draft: true' in frontmatter.",
     )
     parser.add_argument(
         "--skip-invalid",
         action="store_true",
-        help="Warn and skip invalid essays instead of exiting non-zero.",
+        help="Warn and skip invalid items instead of exiting non-zero.",
     )
     args = parser.parse_args(argv)
     return build_index(

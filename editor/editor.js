@@ -14,6 +14,10 @@
     currentEssaySlug: null, // null => creating new essay
     essayDirty: false,
     essayViewMode: 'split',
+    projects: [],
+    currentProjectSlug: null, // null => creating new project
+    projectDirty: false,
+    projectViewMode: 'split',
     pins: [],
     currentPinIndex: -1, // -1 => creating new pin
     site: null,
@@ -39,6 +43,23 @@
     const trimmed = String(url).trim();
     if (/^(https?:|data:|\/|\.\.\/)/i.test(trimmed)) return trimmed;
     return `../${trimmed.replace(/^\.\//, '')}`;
+  }
+
+  function formatDisplayUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      const path = u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '');
+      return `${u.host}${path}`;
+    } catch {
+      return rawUrl;
+    }
+  }
+
+  function getAllWikiTargets() {
+    return [
+      ...state.essays.map((e) => ({ ...e, _kind: 'essay' })),
+      ...state.projects.map((p) => ({ ...p, _kind: 'project' })),
+    ];
   }
 
   async function apiRequest(url, options) {
@@ -323,7 +344,121 @@
   }
 
   /* ========================================================================
-     TAB 1: ESSAYS
+     Shared Markdown Toolbar Snippet Insertion & Preview Wikilink Wiring
+     ======================================================================== */
+  function insertMarkdownSnippet(textarea, action, onChanged) {
+    if (!textarea) return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selected = textarea.value.slice(start, end);
+    let replacement = '';
+    let cursorOffsetStart = 0;
+    let cursorOffsetEnd = 0;
+
+    switch (action) {
+      case 'h2': {
+        const heading = selected || 'Side-Margin Heading';
+        const prefix = start > 0 && !textarea.value.slice(0, start).endsWith('\n\n') ? '\n\n' : '';
+        replacement = `${prefix}## ${heading}\n\n`;
+        cursorOffsetStart = prefix.length + 3;
+        cursorOffsetEnd = cursorOffsetStart + heading.length;
+        break;
+      }
+      case 'bold': {
+        const text = selected || 'bold text';
+        replacement = `**${text}**`;
+        cursorOffsetStart = 2;
+        cursorOffsetEnd = 2 + text.length;
+        break;
+      }
+      case 'italic': {
+        const text = selected || 'italic text';
+        replacement = `*${text}*`;
+        cursorOffsetStart = 1;
+        cursorOffsetEnd = 1 + text.length;
+        break;
+      }
+      case 'code': {
+        if (selected.includes('\n')) {
+          replacement = `\n\`\`\`js\n${selected}\n\`\`\`\n`;
+          cursorOffsetStart = 7;
+          cursorOffsetEnd = 7 + selected.length;
+        } else {
+          const text = selected || 'code';
+          replacement = `\`${text}\``;
+          cursorOffsetStart = 1;
+          cursorOffsetEnd = 1 + text.length;
+        }
+        break;
+      }
+      case 'callout': {
+        const text = selected || 'Write an Obsidian callout note here.';
+        const prefix = start > 0 && !textarea.value.slice(0, start).endsWith('\n\n') ? '\n\n' : '';
+        replacement = `${prefix}> [!note] Note Title\n> ${text}\n\n`;
+        cursorOffsetStart = prefix.length + 10;
+        cursorOffsetEnd = prefix.length + 20;
+        break;
+      }
+      case 'wikilink': {
+        const text = selected || '2026-12-25-abstraction|Abstraction';
+        replacement = `[[${text}]]`;
+        cursorOffsetStart = 2;
+        cursorOffsetEnd = 2 + text.length;
+        break;
+      }
+      case 'footnote': {
+        const existingMatches = textarea.value.match(/\[\^(\d+)\]/g) || [];
+        const nextNum = existingMatches.length + 1;
+        const ref = `[^${nextNum}]`;
+        const before = textarea.value.slice(0, start);
+        const after = textarea.value.slice(end);
+        const footnoteDef = `\n\n[^${nextNum}]: Footnote explanation here.`;
+        textarea.value = `${before}${selected}${ref}${after.trimEnd()}${footnoteDef}\n`;
+        const pos = before.length + selected.length + ref.length;
+        textarea.focus();
+        textarea.setSelectionRange(pos, pos);
+        onChanged();
+        return;
+      }
+      default:
+        return;
+    }
+
+    textarea.setRangeText(replacement, start, end, 'select');
+    textarea.focus();
+    textarea.setSelectionRange(start + cursorOffsetStart, start + cursorOffsetEnd);
+    onChanged();
+  }
+
+  function wirePreviewDom(grid) {
+    grid.querySelectorAll('img').forEach((img) => {
+      const rawSrc = img.getAttribute('src') || '';
+      if (rawSrc && !/^(https?:|data:|\/|\.\.\/)/i.test(rawSrc)) {
+        img.setAttribute('src', resolvePreviewAssetUrl(rawSrc));
+      }
+    });
+
+    grid.querySelectorAll('a.wikilink').forEach((a) => {
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const href = a.getAttribute('href') || '';
+        if (href.startsWith('#wiki-project:')) {
+          const slug = decodeURIComponent(href.slice('#wiki-project:'.length));
+          switchTab('projects');
+          openProject(slug);
+        } else if (href.startsWith('#wiki-essay:')) {
+          const slug = decodeURIComponent(href.slice('#wiki-essay:'.length));
+          switchTab('essays');
+          openEssay(slug);
+        }
+      });
+    });
+
+    window.ObsidianMarkdown.wireCopyButtons(grid);
+  }
+
+  /* ========================================================================
+     TAB 1: ESSAYS (No Tags)
      ======================================================================== */
   function setEssayDirty(isDirty) {
     state.essayDirty = Boolean(isDirty);
@@ -334,13 +469,8 @@
   function showEssayError(msg) {
     const banner = $('essay-error-banner');
     if (!banner) return;
-    if (!msg) {
-      banner.hidden = true;
-      banner.textContent = '';
-    } else {
-      banner.hidden = false;
-      banner.textContent = msg;
-    }
+    banner.hidden = !msg;
+    banner.textContent = msg || '';
   }
 
   function renderEssayList() {
@@ -350,7 +480,7 @@
 
     const filtered = state.essays.filter((e) => {
       if (!query) return true;
-      const hay = `${e.title} ${e.slug} ${(e.tags || []).join(' ')} ${e.date}`.toLowerCase();
+      const hay = `${e.title} ${e.slug} ${e.date}`.toLowerCase();
       return hay.includes(query);
     });
 
@@ -418,7 +548,6 @@
       $('essay-slug-badge').textContent = 'new file';
       $('essay-title').value = '';
       $('essay-date').value = todayIso();
-      $('essay-tags').value = '';
       $('essay-summary').value = '';
       $('essay-draft').checked = false;
       $('essay-custom-slug').value = '';
@@ -432,7 +561,6 @@
       $('essay-slug-badge').textContent = `${essay.slug}.md`;
       $('essay-title').value = essay.title || '';
       $('essay-date').value = essay.date || '';
-      $('essay-tags').value = Array.isArray(essay.tags) ? essay.tags.join(', ') : '';
       $('essay-summary').value = essay.summary || '';
       $('essay-draft').checked = Boolean(essay.draft);
       $('essay-custom-slug').value = essay.slug || '';
@@ -497,15 +625,14 @@
 
     const title = ($('essay-title').value || '').trim() || 'Untitled Essay';
     const dateVal = ($('essay-date').value || '').trim();
-    const tagsRaw = ($('essay-tags').value || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
     const body = $('essay-body').value || '';
 
     const rendered = window.ObsidianMarkdown.render(body, {
-      essays: state.essays,
-      resolveWikiHref: (match) => `#wiki:${encodeURIComponent(match.slug)}`,
+      essays: getAllWikiTargets(),
+      resolveWikiHref: (match) =>
+        match._kind === 'project'
+          ? `#wiki-project:${encodeURIComponent(match.slug)}`
+          : `#wiki-essay:${encodeURIComponent(match.slug)}`,
     });
 
     const words = rendered.wordCount || 0;
@@ -515,12 +642,6 @@
     const esc = window.ObsidianMarkdown.escapeHtml;
     const lastEditedText = $('essay-last-edited').textContent || '—';
 
-    const tagsHtml = tagsRaw.length
-      ? `<div class="essay-meta__group"><dt>Tags</dt><dd class="pin-tags">${tagsRaw
-          .map((t) => `<span class="tag-pill">#${esc(t)}</span>`)
-          .join('')}</dd></div>`
-      : '';
-
     const headerHtml =
       `<header class="split-grid__aside essay-header">` +
         `<h1>${esc(title)}</h1>` +
@@ -528,7 +649,6 @@
           `<div class="essay-meta__group"><dt>Date</dt><dd>${esc(dateVal ? window.SiteApp.formatDateDot(dateVal) : 'YYYY-MM-DD')}</dd></div>` +
           `<div class="essay-meta__group"><dt>Last edited</dt><dd>${esc(lastEditedText)}</dd></div>` +
           `<div class="essay-meta__group"><dt>Length</dt><dd>${words} words · ${mins} min read</dd></div>` +
-          tagsHtml +
         `</dl>` +
       `</header>`;
 
@@ -537,115 +657,7 @@
       '<p style="color: var(--text-faint);">Start writing in Markdown on the left. Any <code>## Heading</code> automatically aligns in the left side-margin rail.</p>';
 
     grid.innerHTML = headerHtml + bodyHtml;
-
-    // Resolve relative assets/ URLs to ../assets/ so preview images render from /editor/
-    grid.querySelectorAll('img').forEach((img) => {
-      const rawSrc = img.getAttribute('src') || '';
-      if (rawSrc && !/^(https?:|data:|\/|\.\.\/)/i.test(rawSrc)) {
-        img.setAttribute('src', resolvePreviewAssetUrl(rawSrc));
-      }
-    });
-
-    // Clicking a resolved [[wikilink]] inside preview opens that essay in Studio
-    grid.querySelectorAll('a.wikilink').forEach((a) => {
-      a.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        const href = a.getAttribute('href') || '';
-        if (href.startsWith('#wiki:')) {
-          const targetSlug = decodeURIComponent(href.slice(6));
-          openEssay(targetSlug);
-        }
-      });
-    });
-
-    window.ObsidianMarkdown.wireCopyButtons(grid);
-  }
-
-  function insertMarkdownSnippet(action) {
-    const ta = $('essay-body');
-    if (!ta) return;
-    const start = ta.selectionStart;
-    const end = ta.selectionEnd;
-    const selected = ta.value.slice(start, end);
-    let replacement = '';
-    let cursorOffsetStart = 0;
-    let cursorOffsetEnd = 0;
-
-    switch (action) {
-      case 'h2': {
-        const heading = selected || 'Side-Margin Heading';
-        const prefix = start > 0 && !ta.value.slice(0, start).endsWith('\n\n') ? '\n\n' : '';
-        replacement = `${prefix}## ${heading}\n\n`;
-        cursorOffsetStart = prefix.length + 3;
-        cursorOffsetEnd = cursorOffsetStart + heading.length;
-        break;
-      }
-      case 'bold': {
-        const text = selected || 'bold text';
-        replacement = `**${text}**`;
-        cursorOffsetStart = 2;
-        cursorOffsetEnd = 2 + text.length;
-        break;
-      }
-      case 'italic': {
-        const text = selected || 'italic text';
-        replacement = `*${text}*`;
-        cursorOffsetStart = 1;
-        cursorOffsetEnd = 1 + text.length;
-        break;
-      }
-      case 'code': {
-        if (selected.includes('\n')) {
-          replacement = `\n\`\`\`js\n${selected}\n\`\`\`\n`;
-          cursorOffsetStart = 7;
-          cursorOffsetEnd = 7 + selected.length;
-        } else {
-          const text = selected || 'code';
-          replacement = `\`${text}\``;
-          cursorOffsetStart = 1;
-          cursorOffsetEnd = 1 + text.length;
-        }
-        break;
-      }
-      case 'callout': {
-        const text = selected || 'Write an Obsidian callout note here.';
-        const prefix = start > 0 && !ta.value.slice(0, start).endsWith('\n\n') ? '\n\n' : '';
-        replacement = `${prefix}> [!note] Note Title\n> ${text}\n\n`;
-        cursorOffsetStart = prefix.length + 10;
-        cursorOffsetEnd = prefix.length + 20;
-        break;
-      }
-      case 'wikilink': {
-        const text = selected || '2026-12-25-abstraction|Abstraction';
-        replacement = `[[${text}]]`;
-        cursorOffsetStart = 2;
-        cursorOffsetEnd = 2 + text.length;
-        break;
-      }
-      case 'footnote': {
-        const existingMatches = ta.value.match(/\[\^(\d+)\]/g) || [];
-        const nextNum = existingMatches.length + 1;
-        const ref = `[^${nextNum}]`;
-        const before = ta.value.slice(0, start);
-        const after = ta.value.slice(end);
-        const footnoteDef = `\n\n[^${nextNum}]: Footnote explanation here.`;
-        ta.value = `${before}${selected}${ref}${after.trimEnd()}${footnoteDef}\n`;
-        const pos = before.length + selected.length + ref.length;
-        ta.focus();
-        ta.setSelectionRange(pos, pos);
-        setEssayDirty(true);
-        renderEssayPreview();
-        return;
-      }
-      default:
-        return;
-    }
-
-    ta.setRangeText(replacement, start, end, 'select');
-    ta.focus();
-    ta.setSelectionRange(start + cursorOffsetStart, start + cursorOffsetEnd);
-    setEssayDirty(true);
-    renderEssayPreview();
+    wirePreviewDom(grid);
   }
 
   async function saveCurrentEssay(event) {
@@ -670,10 +682,6 @@
       return;
     }
 
-    const tags = ($('essay-tags').value || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
     const summary = $('essay-summary').value.trim();
     const draft = $('essay-draft').checked;
     const body = $('essay-body').value;
@@ -691,7 +699,6 @@
           body: {
             title,
             date: dateStr,
-            tags,
             summary,
             draft,
             body,
@@ -705,7 +712,6 @@
           body: {
             title,
             date: dateStr,
-            tags,
             summary,
             draft,
             body,
@@ -716,6 +722,7 @@
       }
 
       await loadEssays(saved.slug);
+      renderProjectPreview();
       refreshGitHubStatus({ silent: true });
     } catch (err) {
       showEssayError(err.message);
@@ -744,6 +751,7 @@
       state.currentEssaySlug = null;
       setEssayDirty(false);
       await loadEssays();
+      renderProjectPreview();
       refreshGitHubStatus({ silent: true });
     } catch (err) {
       showToast(err.message, 'error');
@@ -765,27 +773,364 @@
   }
 
   /* ========================================================================
-     TAB 2: PINBOARD
+     TAB 2: PROJECTS (Dedicated Markdown Studio + Project Link, No Tags)
+     ======================================================================== */
+  function setProjectDirty(isDirty) {
+    state.projectDirty = Boolean(isDirty);
+    const badge = $('project-dirty-badge');
+    if (badge) badge.hidden = !state.projectDirty;
+  }
+
+  function showProjectError(msg) {
+    const banner = $('project-error-banner');
+    if (!banner) return;
+    banner.hidden = !msg;
+    banner.textContent = msg || '';
+  }
+
+  function renderProjectList() {
+    const list = $('project-list');
+    const query = ($('project-search').value || '').trim().toLowerCase();
+    $('count-projects').textContent = String(state.projects.length);
+
+    const filtered = state.projects.filter((p) => {
+      if (!query) return true;
+      const hay = `${p.title} ${p.slug} ${p.date} ${p.link || ''}`.toLowerCase();
+      return hay.includes(query);
+    });
+
+    list.innerHTML = '';
+    if (filtered.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-hint';
+      li.style.padding = '0.75rem';
+      li.textContent = query ? 'No projects match your search.' : 'No projects yet. Click "+ New Project".';
+      list.appendChild(li);
+      return;
+    }
+
+    for (const proj of filtered) {
+      const li = document.createElement('li');
+      li.className = `list-item${proj.slug === state.currentProjectSlug ? ' list-item--active' : ''}`;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'list-item__btn';
+
+      const top = document.createElement('div');
+      top.className = 'list-item__top';
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'list-item__title';
+      titleSpan.textContent = proj.title || proj.slug;
+      top.appendChild(titleSpan);
+
+      if (proj.draft) {
+        const draftBadge = document.createElement('span');
+        draftBadge.className = 'mini-badge mini-badge--warn';
+        draftBadge.textContent = 'Draft';
+        top.appendChild(draftBadge);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'list-item__meta';
+      const dateSpan = document.createElement('span');
+      dateSpan.textContent = proj.date || 'no date';
+      meta.appendChild(dateSpan);
+
+      const gitSpan = document.createElement('span');
+      if (proj.lastEditedSource === 'git') {
+        gitSpan.textContent = `git · ${window.SiteApp.formatTimestamp(proj.lastEdited)}`;
+      } else {
+        gitSpan.textContent = 'local edit';
+      }
+      meta.appendChild(gitSpan);
+
+      btn.appendChild(top);
+      btn.appendChild(meta);
+      btn.addEventListener('click', () => openProject(proj.slug));
+      li.appendChild(btn);
+      list.appendChild(li);
+    }
+  }
+
+  function populateProjectForm(project) {
+    showProjectError('');
+    if (validationHelper) validationHelper.clearFormErrors($('project-form'));
+
+    if (!project) {
+      state.currentProjectSlug = null;
+      $('project-form-heading').textContent = 'New Project';
+      $('project-slug-badge').textContent = 'new file';
+      $('project-title').value = '';
+      $('project-date').value = todayIso();
+      $('project-link').value = '';
+      $('project-summary').value = '';
+      $('project-draft').checked = false;
+      $('project-custom-slug').value = '';
+      $('project-body').value = '';
+      $('project-last-edited').textContent = 'Not yet saved or committed to GitHub';
+      $('project-last-commit').hidden = true;
+      $('btn-delete-project').hidden = true;
+    } else {
+      state.currentProjectSlug = project.slug;
+      $('project-form-heading').textContent = 'Edit Project';
+      $('project-slug-badge').textContent = `${project.slug}.md`;
+      $('project-title').value = project.title || '';
+      $('project-date').value = project.date || '';
+      $('project-link').value = project.link || '';
+      $('project-summary').value = project.summary || '';
+      $('project-draft').checked = Boolean(project.draft);
+      $('project-custom-slug').value = project.slug || '';
+      $('project-body').value = project.body || '';
+      $('btn-delete-project').hidden = false;
+
+      if (project.lastEditedSource === 'git' && project.lastEdited) {
+        $('project-last-edited').textContent = `${window.SiteApp.formatTimestamp(project.lastEdited)} (Git commit)`;
+        if (project.lastCommit) {
+          $('project-last-commit').textContent = project.lastCommit;
+          $('project-last-commit').hidden = false;
+        } else {
+          $('project-last-commit').hidden = true;
+        }
+      } else if (project.lastEdited) {
+        $('project-last-edited').textContent = `${window.SiteApp.formatTimestamp(project.lastEdited)} (local file — commit to sync GitHub timestamp)`;
+        $('project-last-commit').hidden = true;
+      } else {
+        $('project-last-edited').textContent = 'Not yet committed';
+        $('project-last-commit').hidden = true;
+      }
+    }
+
+    setProjectDirty(false);
+    renderProjectList();
+    renderProjectPreview();
+  }
+
+  async function openProject(slug) {
+    if (state.projectDirty) {
+      const ok = await confirmDialog({
+        title: 'Discard unsaved project changes?',
+        message: 'You have unsaved edits in the current project. Switch anyway?',
+        confirmLabel: 'Discard & Switch',
+      });
+      if (!ok) return;
+    }
+    try {
+      const project = await apiRequest(`/api/projects/${encodeURIComponent(slug)}`);
+      populateProjectForm(project);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function startNewProject() {
+    if (state.projectDirty) {
+      const ok = await confirmDialog({
+        title: 'Discard unsaved project changes?',
+        message: 'You have unsaved edits in the current project. Start a new project anyway?',
+        confirmLabel: 'Discard',
+      });
+      if (!ok) return;
+    }
+    populateProjectForm(null);
+    $('project-title').focus();
+  }
+
+  function renderProjectPreview() {
+    const grid = $('project-preview-grid');
+    if (!grid) return;
+
+    const title = ($('project-title').value || '').trim() || 'Untitled Project';
+    const dateVal = ($('project-date').value || '').trim();
+    const linkVal = ($('project-link').value || '').trim();
+    const body = $('project-body').value || '';
+
+    const rendered = window.ObsidianMarkdown.render(body, {
+      essays: getAllWikiTargets(),
+      resolveWikiHref: (match) =>
+        match._kind === 'project'
+          ? `#wiki-project:${encodeURIComponent(match.slug)}`
+          : `#wiki-essay:${encodeURIComponent(match.slug)}`,
+    });
+
+    const words = rendered.wordCount || 0;
+    const mins = Math.max(1, Math.round(words / 220));
+    $('project-word-count').textContent = `${words} word${words === 1 ? '' : 's'} · ${mins} min`;
+
+    const esc = window.ObsidianMarkdown.escapeHtml;
+    const lastEditedText = $('project-last-edited').textContent || '—';
+
+    let linkGroupHtml = '';
+    if (linkVal) {
+      const safeUrl = window.ObsidianMarkdown.sanitizeUrl(linkVal);
+      const isExt = /^https?:\/\//i.test(safeUrl);
+      const extAttrs = isExt ? ' target="_blank" rel="noopener noreferrer"' : '';
+      linkGroupHtml =
+        `<div class="essay-meta__group">` +
+          `<dt>Project link</dt>` +
+          `<dd><a class="project-meta-link" href="${esc(safeUrl)}"${extAttrs}>${window.SiteApp.LINK_ICON_SVG}<span>${esc(formatDisplayUrl(linkVal))}</span></a></dd>` +
+        `</div>`;
+    }
+
+    const headerHtml =
+      `<header class="split-grid__aside essay-header">` +
+        `<h1>${esc(title)}</h1>` +
+        `<dl class="essay-meta">` +
+          `<div class="essay-meta__group"><dt>Date</dt><dd>${esc(dateVal ? window.SiteApp.formatDateDot(dateVal) : 'YYYY-MM-DD')}</dd></div>` +
+          `<div class="essay-meta__group"><dt>Last edited</dt><dd>${esc(lastEditedText)}</dd></div>` +
+          linkGroupHtml +
+          `<div class="essay-meta__group"><dt>Length</dt><dd>${words} words · ${mins} min read</dd></div>` +
+        `</dl>` +
+      `</header>`;
+
+    const bodyHtml =
+      rendered.html ||
+      '<p style="color: var(--text-faint);">Write your project write-up on the left. Any <code>## Heading</code> aligns in the left side-margin rail, and <code>[[Wikilinks]]</code> resolve across both essays and projects.</p>';
+
+    grid.innerHTML = headerHtml + bodyHtml;
+    wirePreviewDom(grid);
+  }
+
+  async function saveCurrentProject(event) {
+    if (event) event.preventDefault();
+    showProjectError('');
+
+    const titleInput = $('project-title');
+    const dateInput = $('project-date');
+    const linkInput = $('project-link');
+    const title = titleInput.value.trim();
+    const dateStr = dateInput.value.trim();
+    const linkVal = linkInput.value.trim();
+
+    if (!title) {
+      validationHelper.markInvalid(titleInput);
+      showProjectError('Title is required before saving a project.');
+      titleInput.focus();
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      validationHelper.markInvalid(dateInput);
+      showProjectError('A valid YYYY-MM-DD date is required before saving a project.');
+      dateInput.focus();
+      return;
+    }
+    if (linkVal && !/^https?:\/\/\S+/i.test(linkVal)) {
+      validationHelper.markInvalid(linkInput);
+      showProjectError('Project link must start with http:// or https://.');
+      linkInput.focus();
+      return;
+    }
+
+    const summary = $('project-summary').value.trim();
+    const draft = $('project-draft').checked;
+    const body = $('project-body').value;
+    const customSlug = $('project-custom-slug').value.trim();
+
+    const saveBtn = $('btn-save-project');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
+
+    try {
+      let saved;
+      if (!state.currentProjectSlug) {
+        saved = await apiRequest('/api/projects', {
+          method: 'POST',
+          body: {
+            title,
+            date: dateStr,
+            link: linkVal,
+            summary,
+            draft,
+            body,
+            slug: customSlug || undefined,
+          },
+        });
+        showToast(`Created project "${saved.title}" and updated projects/index.json.`, 'success');
+      } else {
+        saved = await apiRequest(`/api/projects/${encodeURIComponent(state.currentProjectSlug)}`, {
+          method: 'PUT',
+          body: {
+            title,
+            date: dateStr,
+            link: linkVal,
+            summary,
+            draft,
+            body,
+            newSlug: customSlug && customSlug !== state.currentProjectSlug ? customSlug : undefined,
+          },
+        });
+        showToast(`Saved "${saved.title}" and refreshed projects/index.json.`, 'success');
+      }
+
+      await loadProjects(saved.slug);
+      renderEssayPreview();
+      refreshGitHubStatus({ silent: true });
+    } catch (err) {
+      showProjectError(err.message);
+      showToast(err.message, 'error');
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Project';
+    }
+  }
+
+  async function deleteCurrentProject() {
+    if (!state.currentProjectSlug) return;
+    const title = $('project-title').value.trim() || state.currentProjectSlug;
+    const confirmed = await confirmDialog({
+      title: 'Delete Project?',
+      message: `Permanently delete "${title}" (${state.currentProjectSlug}.md) and rebuild projects/index.json?`,
+      confirmLabel: 'Delete Project',
+    });
+    if (!confirmed) return;
+
+    try {
+      await apiRequest(`/api/projects/${encodeURIComponent(state.currentProjectSlug)}`, {
+        method: 'DELETE',
+      });
+      showToast(`Deleted "${title}".`, 'warning');
+      state.currentProjectSlug = null;
+      setProjectDirty(false);
+      await loadProjects();
+      renderEssayPreview();
+      refreshGitHubStatus({ silent: true });
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function loadProjects(selectSlug) {
+    state.projects = await apiRequest('/api/projects');
+    const targetSlug = selectSlug || state.currentProjectSlug;
+    if (targetSlug && state.projects.some((p) => p.slug === targetSlug)) {
+      const full = await apiRequest(`/api/projects/${encodeURIComponent(targetSlug)}`);
+      populateProjectForm(full);
+    } else if (state.projects.length > 0 && !selectSlug) {
+      const full = await apiRequest(`/api/projects/${encodeURIComponent(state.projects[0].slug)}`);
+      populateProjectForm(full);
+    } else {
+      populateProjectForm(null);
+    }
+  }
+
+  /* ========================================================================
+     TAB 3: PINBOARD (Strictly note, link, image — No Tags)
      ======================================================================== */
   function showPinError(msg) {
     const banner = $('pin-error-banner');
     if (!banner) return;
-    if (!msg) {
-      banner.hidden = true;
-      banner.textContent = '';
-    } else {
-      banner.hidden = false;
-      banner.textContent = msg;
-    }
+    banner.hidden = !msg;
+    banner.textContent = msg || '';
   }
 
   function getSelectedPinType() {
     const checked = document.querySelector('input[name="pinType"]:checked');
-    return checked ? checked.value : 'note';
+    const val = checked ? checked.value : 'note';
+    return ['note', 'link', 'image'].includes(val) ? val : 'note';
   }
 
   function setSelectedPinType(type) {
-    const valid = ['note', 'quote', 'link', 'image'].includes(type) ? type : 'note';
+    const valid = ['note', 'link', 'image'].includes(type) ? type : 'note';
     const radio = $(`pin-type-${valid}`);
     if (radio) radio.checked = true;
   }
@@ -825,9 +1170,10 @@
       const meta = document.createElement('div');
       meta.className = 'list-item__meta';
 
+      const safeType = ['note', 'link', 'image'].includes(pin.type) ? pin.type : 'note';
       const typeBadge = document.createElement('span');
       typeBadge.className = 'mini-badge mini-badge--accent';
-      typeBadge.textContent = pin.type || 'note';
+      typeBadge.textContent = safeType;
       meta.appendChild(typeBadge);
 
       if (pin.pinnedHome) {
@@ -902,10 +1248,6 @@
       url: $('pin-url').value.trim(),
       source: $('pin-source').value.trim(),
       image: $('pin-image').value.trim() ? resolvePreviewAssetUrl($('pin-image').value.trim()) : '',
-      tags: ($('pin-tags').value || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
       pinnedHome: $('pin-home').checked,
       date: $('pin-date').value.trim(),
     };
@@ -928,7 +1270,6 @@
       $('pin-url').value = '';
       $('pin-source').value = '';
       $('pin-image').value = '';
-      $('pin-tags').value = '';
       $('pin-home').checked = true;
       $('btn-delete-pin').hidden = true;
     } else {
@@ -943,7 +1284,6 @@
       $('pin-url').value = pin.url || '';
       $('pin-source').value = pin.source || '';
       $('pin-image').value = pin.image || '';
-      $('pin-tags').value = Array.isArray(pin.tags) ? pin.tags.join(', ') : '';
       $('pin-home').checked = Boolean(pin.pinnedHome);
       $('btn-delete-pin').hidden = false;
     }
@@ -1012,10 +1352,6 @@
       url: urlVal,
       source: $('pin-source').value.trim(),
       image: $('pin-image').value.trim(),
-      tags: ($('pin-tags').value || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
       pinnedHome: $('pin-home').checked,
       date: $('pin-date').value.trim(),
     };
@@ -1054,7 +1390,11 @@
     const nextPins = state.pins.slice();
     nextPins.splice(state.currentPinIndex, 1);
     try {
-      await persistPins(nextPins, nextPins.length ? Math.max(0, state.currentPinIndex - 1) : -1, `Deleted pin "${pin.title}".`);
+      await persistPins(
+        nextPins,
+        nextPins.length ? Math.max(0, state.currentPinIndex - 1) : -1,
+        `Deleted pin "${pin.title}".`
+      );
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -1066,18 +1406,13 @@
   }
 
   /* ========================================================================
-     TAB 3: PROFILE & PROJECTS (data/site.json)
+     TAB 4: PROFILE & BIO (data/site.json — Bio Images + Universal Link Icon)
      ======================================================================== */
   function showSiteError(msg) {
     const banner = $('site-error-banner');
     if (!banner) return;
-    if (!msg) {
-      banner.hidden = true;
-      banner.textContent = '';
-    } else {
-      banner.hidden = false;
-      banner.textContent = msg;
-    }
+    banner.hidden = !msg;
+    banner.textContent = msg || '';
   }
 
   function updateAvatarPreview() {
@@ -1087,15 +1422,45 @@
 
   function renderBioPreview() {
     const host = $('bio-live-preview');
-    if (!host) return;
-    const paras = Array.from($('bio-rows').querySelectorAll('textarea'))
-      .map((t) => t.value.trim())
-      .filter(Boolean);
-    if (paras.length === 0) {
-      host.innerHTML = '<p style="color: var(--text-faint);">No bio paragraphs yet.</p>';
-      return;
+    if (!host || !state.site) return;
+    host.innerHTML = '';
+
+    const inlineImages = [];
+    const paras = (state.site.bio || []).map((p) => String(p || '').trim()).filter(Boolean);
+    for (const para of paras) {
+      const imgOnly = para.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+      if (imgOnly) {
+        inlineImages.push({ alt: imgOnly[1], src: imgOnly[2], caption: imgOnly[1] });
+        continue;
+      }
+      const p = document.createElement('p');
+      p.innerHTML = window.SiteApp.renderBioParagraph(para);
+      host.appendChild(p);
     }
-    host.innerHTML = paras.map((p) => `<p>${window.SiteApp.renderBioParagraph(p)}</p>`).join('');
+
+    const galleryImages = [
+      ...(Array.isArray(state.site.bioImages) ? state.site.bioImages.filter((i) => i && i.src && i.src.trim()) : []),
+      ...inlineImages,
+    ];
+
+    if (galleryImages.length > 0) {
+      const gallery = document.createElement('div');
+      gallery.className = 'bio-gallery';
+      gallery.setAttribute('aria-label', 'Bio images preview');
+      for (const item of galleryImages) {
+        const previewItem = {
+          src: resolvePreviewAssetUrl(item.src),
+          alt: item.alt || '',
+          caption: item.caption || '',
+        };
+        gallery.appendChild(window.SiteApp.createBioImageFigure(previewItem));
+      }
+      host.appendChild(gallery);
+    }
+
+    if (host.children.length === 0) {
+      host.innerHTML = '<p style="color: var(--text-faint);">No bio paragraphs or images yet.</p>';
+    }
   }
 
   function createRowControls(index, total, onMove, onRemove) {
@@ -1175,6 +1540,149 @@
 
       row.appendChild(head);
       row.appendChild(ta);
+      container.appendChild(row);
+    });
+
+    renderBioPreview();
+  }
+
+  function renderBioImageRows() {
+    const container = $('bio-image-rows');
+    const items = state.site.bioImages || [];
+    container.innerHTML = '';
+
+    if (items.length === 0) {
+      const hint = document.createElement('div');
+      hint.className = 'empty-hint';
+      hint.textContent = 'No bio images added yet. Click "Upload Bio Image" to add photos or visuals.';
+      container.appendChild(hint);
+      renderBioPreview();
+      return;
+    }
+
+    items.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'dyn-row';
+
+      const head = document.createElement('div');
+      head.className = 'dyn-row__head';
+      const idxEl = document.createElement('span');
+      idxEl.className = 'dyn-row__idx';
+      idxEl.textContent = `Image ${idx + 1}`;
+      head.appendChild(idxEl);
+      head.appendChild(
+        createRowControls(
+          idx,
+          items.length,
+          (from, to) => {
+            const [m] = state.site.bioImages.splice(from, 1);
+            state.site.bioImages.splice(to, 0, m);
+            renderBioImageRows();
+          },
+          (rm) => {
+            state.site.bioImages.splice(rm, 1);
+            renderBioImageRows();
+          }
+        )
+      );
+
+      const bodyGrid = document.createElement('div');
+      bodyGrid.className = 'bio-img-row';
+
+      const thumb = document.createElement('div');
+      thumb.className = 'bio-img-thumb';
+      if (item.src && item.src.trim()) {
+        const img = document.createElement('img');
+        img.src = resolvePreviewAssetUrl(item.src);
+        img.alt = item.alt || `Bio image ${idx + 1}`;
+        thumb.appendChild(img);
+      } else {
+        thumb.textContent = 'No image';
+      }
+
+      const fields = document.createElement('div');
+      fields.className = 'bio-img-fields';
+
+      const fSrc = document.createElement('div');
+      fSrc.className = 'field';
+      const lSrc = document.createElement('label');
+      lSrc.htmlFor = `bio-img-src-${idx}`;
+      lSrc.textContent = 'Image Path (src)';
+      const iSrc = document.createElement('input');
+      iSrc.type = 'text';
+      iSrc.id = `bio-img-src-${idx}`;
+      iSrc.className = 'input input--sm mono-input';
+      iSrc.value = item.src || '';
+      iSrc.placeholder = 'assets/uploads/...';
+      iSrc.autocorrect = 'off';
+      iSrc.autocapitalize = 'none';
+      iSrc.spellcheck = false;
+      iSrc.addEventListener('input', () => {
+        state.site.bioImages[idx].src = iSrc.value;
+        thumb.innerHTML = '';
+        if (iSrc.value.trim()) {
+          const img = document.createElement('img');
+          img.src = resolvePreviewAssetUrl(iSrc.value);
+          img.alt = state.site.bioImages[idx].alt || `Bio image ${idx + 1}`;
+          thumb.appendChild(img);
+        } else {
+          thumb.textContent = 'No image';
+        }
+        renderBioPreview();
+      });
+      fSrc.appendChild(lSrc);
+      fSrc.appendChild(iSrc);
+
+      const subGrid = document.createElement('div');
+      subGrid.className = 'form-grid-2';
+
+      const fAlt = document.createElement('div');
+      fAlt.className = 'field';
+      const lAlt = document.createElement('label');
+      lAlt.htmlFor = `bio-img-alt-${idx}`;
+      lAlt.textContent = 'Alt Text';
+      const iAlt = document.createElement('input');
+      iAlt.type = 'text';
+      iAlt.id = `bio-img-alt-${idx}`;
+      iAlt.className = 'input input--sm';
+      iAlt.value = item.alt || '';
+      iAlt.placeholder = 'Accessible description of image';
+      iAlt.addEventListener('input', () => {
+        state.site.bioImages[idx].alt = iAlt.value;
+        renderBioPreview();
+      });
+      fAlt.appendChild(lAlt);
+      fAlt.appendChild(iAlt);
+
+      const fCap = document.createElement('div');
+      fCap.className = 'field';
+      const lCap = document.createElement('label');
+      lCap.htmlFor = `bio-img-cap-${idx}`;
+      lCap.textContent = 'Caption (optional)';
+      const iCap = document.createElement('input');
+      iCap.type = 'text';
+      iCap.id = `bio-img-cap-${idx}`;
+      iCap.className = 'input input--sm';
+      iCap.value = item.caption || '';
+      iCap.placeholder = 'Optional short caption';
+      iCap.addEventListener('input', () => {
+        state.site.bioImages[idx].caption = iCap.value;
+        renderBioPreview();
+      });
+      fCap.appendChild(lCap);
+      fCap.appendChild(iCap);
+
+      subGrid.appendChild(fAlt);
+      subGrid.appendChild(fCap);
+
+      fields.appendChild(fSrc);
+      fields.appendChild(subGrid);
+
+      bodyGrid.appendChild(thumb);
+      bodyGrid.appendChild(fields);
+
+      row.appendChild(head);
+      row.appendChild(bodyGrid);
       container.appendChild(row);
     });
 
@@ -1261,120 +1769,6 @@
     });
   }
 
-  function renderProjectRows() {
-    const container = $('project-rows');
-    const items = state.site.projects || [];
-    container.innerHTML = '';
-
-    items.forEach((proj, idx) => {
-      const row = document.createElement('div');
-      row.className = 'dyn-row';
-
-      const head = document.createElement('div');
-      head.className = 'dyn-row__head';
-      const idxEl = document.createElement('span');
-      idxEl.className = 'dyn-row__idx';
-      idxEl.textContent = `Project ${idx + 1}`;
-      head.appendChild(idxEl);
-      head.appendChild(
-        createRowControls(
-          idx,
-          items.length,
-          (from, to) => {
-            const [m] = state.site.projects.splice(from, 1);
-            state.site.projects.splice(to, 0, m);
-            renderProjectRows();
-          },
-          (rm) => {
-            state.site.projects.splice(rm, 1);
-            renderProjectRows();
-          }
-        )
-      );
-
-      const gridTop = document.createElement('div');
-      gridTop.className = 'form-grid-2';
-
-      const fName = document.createElement('div');
-      fName.className = 'field';
-      const lName = document.createElement('label');
-      lName.htmlFor = `proj-name-${idx}`;
-      lName.textContent = 'Project Name';
-      const iName = document.createElement('input');
-      iName.type = 'text';
-      iName.id = `proj-name-${idx}`;
-      iName.className = 'input input--sm';
-      iName.value = proj.name || '';
-      iName.addEventListener('input', () => {
-        state.site.projects[idx].name = iName.value;
-      });
-      fName.appendChild(lName);
-      fName.appendChild(iName);
-
-      const fYear = document.createElement('div');
-      fYear.className = 'field';
-      const lYear = document.createElement('label');
-      lYear.htmlFor = `proj-year-${idx}`;
-      lYear.textContent = 'Year';
-      const iYear = document.createElement('input');
-      iYear.type = 'text';
-      iYear.id = `proj-year-${idx}`;
-      iYear.className = 'input input--sm mono-input';
-      iYear.value = proj.year || '';
-      iYear.placeholder = '2026';
-      iYear.addEventListener('input', () => {
-        state.site.projects[idx].year = iYear.value;
-      });
-      fYear.appendChild(lYear);
-      fYear.appendChild(iYear);
-
-      gridTop.appendChild(fName);
-      gridTop.appendChild(fYear);
-
-      const fUrl = document.createElement('div');
-      fUrl.className = 'field';
-      const lUrl = document.createElement('label');
-      lUrl.htmlFor = `proj-url-${idx}`;
-      lUrl.textContent = 'URL';
-      const iUrl = document.createElement('input');
-      iUrl.type = 'url';
-      iUrl.id = `proj-url-${idx}`;
-      iUrl.className = 'input input--sm mono-input';
-      iUrl.value = proj.url || '';
-      iUrl.placeholder = 'https://github.com/...';
-      iUrl.autocorrect = 'off';
-      iUrl.autocapitalize = 'none';
-      iUrl.spellcheck = false;
-      iUrl.addEventListener('input', () => {
-        state.site.projects[idx].url = iUrl.value;
-      });
-      fUrl.appendChild(lUrl);
-      fUrl.appendChild(iUrl);
-
-      const fDesc = document.createElement('div');
-      fDesc.className = 'field';
-      const lDesc = document.createElement('label');
-      lDesc.htmlFor = `proj-desc-${idx}`;
-      lDesc.textContent = 'Description';
-      const iDesc = document.createElement('input');
-      iDesc.type = 'text';
-      iDesc.id = `proj-desc-${idx}`;
-      iDesc.className = 'input input--sm';
-      iDesc.value = proj.description || '';
-      iDesc.addEventListener('input', () => {
-        state.site.projects[idx].description = iDesc.value;
-      });
-      fDesc.appendChild(lDesc);
-      fDesc.appendChild(iDesc);
-
-      row.appendChild(head);
-      row.appendChild(gridTop);
-      row.appendChild(fUrl);
-      row.appendChild(fDesc);
-      container.appendChild(row);
-    });
-  }
-
   function populateSiteForm(site) {
     state.site = {
       siteTitle: site.siteTitle || '',
@@ -1383,12 +1777,18 @@
       avatar: site.avatar || 'assets/avatar.svg',
       footerNote: site.footerNote || '',
       github: Object.assign(
-        { owner: '', repo: '', branch: 'main', essaysPath: 'essays' },
+        { owner: '', repo: '', branch: 'main', essaysPath: 'essays', projectsPath: 'projects' },
         site.github || {}
       ),
       bio: Array.isArray(site.bio) ? site.bio.slice() : [],
+      bioImages: Array.isArray(site.bioImages)
+        ? site.bioImages.map((img) => ({
+            src: (img && img.src) || '',
+            alt: (img && img.alt) || '',
+            caption: (img && img.caption) || '',
+          }))
+        : [],
       socials: Array.isArray(site.socials) ? site.socials.map((s) => ({ ...s })) : [],
-      projects: Array.isArray(site.projects) ? site.projects.map((p) => ({ ...p })) : [],
     };
 
     $('site-title').value = state.site.siteTitle;
@@ -1400,11 +1800,12 @@
     $('gh-repo').value = state.site.github.repo || '';
     $('gh-branch').value = state.site.github.branch || 'main';
     $('gh-essays-path').value = state.site.github.essaysPath || 'essays';
+    $('gh-projects-path').value = state.site.github.projectsPath || 'projects';
 
     updateAvatarPreview();
     renderBioRows();
+    renderBioImageRows();
     renderSocialRows();
-    renderProjectRows();
   }
 
   async function saveSiteConfig(event) {
@@ -1437,19 +1838,19 @@
         repo: $('gh-repo').value.trim(),
         branch: $('gh-branch').value.trim() || 'main',
         essaysPath: $('gh-essays-path').value.trim() || 'essays',
+        projectsPath: $('gh-projects-path').value.trim() || 'projects',
       },
       bio: state.site.bio.map((p) => p.trim()).filter(Boolean),
+      bioImages: state.site.bioImages
+        .map((img) => ({
+          src: (img.src || '').trim(),
+          alt: (img.alt || '').trim(),
+          caption: (img.caption || '').trim(),
+        }))
+        .filter((img) => img.src),
       socials: state.site.socials
         .map((s) => ({ label: (s.label || '').trim(), url: (s.url || '').trim() }))
         .filter((s) => s.label && s.url),
-      projects: state.site.projects
-        .map((p) => ({
-          name: (p.name || '').trim(),
-          description: (p.description || '').trim(),
-          url: (p.url || '').trim(),
-          year: (p.year || '').trim(),
-        }))
-        .filter((p) => p.name),
     };
 
     const btn = $('btn-save-site');
@@ -1461,14 +1862,14 @@
         body: payload,
       });
       populateSiteForm(saved);
-      showToast('Saved Profile & Projects to data/site.json.', 'success');
+      showToast('Saved Profile & Bio to data/site.json.', 'success');
       refreshGitHubStatus({ silent: true });
     } catch (err) {
       showSiteError(err.message);
       showToast(err.message, 'error');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Save Profile & Projects';
+      btn.textContent = 'Save Profile & Bio';
     }
   }
 
@@ -1478,7 +1879,7 @@
   }
 
   /* ========================================================================
-     TAB 4: GITHUB & DEPLOY
+     TAB 5: GITHUB & DEPLOY
      ======================================================================== */
   function renderGitHubDashboard(data) {
     if (!data) return;
@@ -1606,12 +2007,18 @@
     btn.disabled = true;
     try {
       const res = await apiRequest('/api/rebuild-index', { method: 'POST', body: {} });
-      appendConsole('Rebuild Essays Index', [res.stdout, res.stderr].filter(Boolean).join('\n'));
-      showToast(`Rebuilt essays/index.json (${res.essayCount} published essays).`, 'success');
-      await loadEssays(state.currentEssaySlug);
+      appendConsole('Rebuild Indexes', [res.stdout, res.stderr].filter(Boolean).join('\n'));
+      showToast(
+        `Rebuilt indexes: ${res.essayCount} essay(s), ${res.projectCount} project(s).`,
+        'success'
+      );
+      await Promise.all([
+        loadEssays(state.currentEssaySlug),
+        loadProjects(state.currentProjectSlug),
+      ]);
       await refreshGitHubStatus({ silent: true });
     } catch (err) {
-      appendConsole('Rebuild Essays Index FAILED', err.message);
+      appendConsole('Rebuild Indexes FAILED', err.message);
       showToast(err.message, 'error');
     } finally {
       btn.disabled = false;
@@ -1629,7 +2036,12 @@
         [res.output, res.indexOutput].filter(Boolean).join('\n')
       );
       showToast('Pulled latest changes from GitHub.', 'success');
-      await Promise.all([loadEssays(state.currentEssaySlug), loadPins(), loadSiteConfig()]);
+      await Promise.all([
+        loadEssays(state.currentEssaySlug),
+        loadProjects(state.currentProjectSlug),
+        loadPins(),
+        loadSiteConfig(),
+      ]);
       await refreshGitHubStatus({ silent: true });
     } catch (err) {
       appendConsole('Pull from GitHub FAILED', (err.data && err.data.output) || err.message);
@@ -1672,7 +2084,10 @@
           : 'Pushed to GitHub Pages!',
         'success'
       );
-      await loadEssays(state.currentEssaySlug);
+      await Promise.all([
+        loadEssays(state.currentEssaySlug),
+        loadProjects(state.currentProjectSlug),
+      ]);
       await refreshGitHubStatus({ silent: true });
     } catch (err) {
       appendConsole('Publish FAILED', (err.data && err.data.output) || err.message);
@@ -1689,6 +2104,18 @@
   /* ========================================================================
      Event Wiring & Boot
      ======================================================================== */
+  function wireTabIndent(textarea, onChanged) {
+    textarea.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        textarea.setRangeText('  ', start, end, 'end');
+        onChanged();
+      }
+    });
+  }
+
   function wireEvents() {
     // Left rail navigation
     document.querySelectorAll('.rail-tab').forEach((btn) => {
@@ -1707,41 +2134,70 @@
     $('essay-form').addEventListener('submit', saveCurrentEssay);
     $('btn-delete-essay').addEventListener('click', deleteCurrentEssay);
 
-    ['essay-title', 'essay-date', 'essay-tags', 'essay-summary', 'essay-custom-slug', 'essay-body'].forEach(
+    ['essay-title', 'essay-date', 'essay-summary', 'essay-custom-slug', 'essay-body'].forEach((id) => {
+      $(id).addEventListener('input', () => {
+        setEssayDirty(true);
+        renderEssayPreview();
+      });
+    });
+    $('essay-draft').addEventListener('change', () => setEssayDirty(true));
+    wireTabIndent($('essay-body'), () => {
+      setEssayDirty(true);
+      renderEssayPreview();
+    });
+
+    // Projects events
+    $('btn-new-project').addEventListener('click', startNewProject);
+    $('project-search').addEventListener('input', renderProjectList);
+    $('project-form').addEventListener('submit', saveCurrentProject);
+    $('btn-delete-project').addEventListener('click', deleteCurrentProject);
+
+    ['project-title', 'project-date', 'project-link', 'project-summary', 'project-custom-slug', 'project-body'].forEach(
       (id) => {
         $(id).addEventListener('input', () => {
-          setEssayDirty(true);
-          renderEssayPreview();
+          setProjectDirty(true);
+          renderProjectPreview();
         });
       }
     );
-    $('essay-draft').addEventListener('change', () => setEssayDirty(true));
-
-    // Tab indentation in markdown textarea
-    $('essay-body').addEventListener('keydown', (e) => {
-      if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault();
-        const ta = e.target;
-        const start = ta.selectionStart;
-        const end = ta.selectionEnd;
-        ta.setRangeText('  ', start, end, 'end');
-        setEssayDirty(true);
-        renderEssayPreview();
-      }
+    $('project-draft').addEventListener('change', () => setProjectDirty(true));
+    wireTabIndent($('project-body'), () => {
+      setProjectDirty(true);
+      renderProjectPreview();
     });
 
-    // Formatting toolbar buttons
+    // Shared Markdown formatting toolbar buttons (Essays & Projects)
     document.querySelectorAll('[data-md-action]').forEach((btn) => {
-      btn.addEventListener('click', () => insertMarkdownSnippet(btn.dataset.mdAction));
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.mdTarget;
+        const action = btn.dataset.mdAction;
+        if (target === 'project') {
+          insertMarkdownSnippet($('project-body'), action, () => {
+            setProjectDirty(true);
+            renderProjectPreview();
+          });
+        } else {
+          insertMarkdownSnippet($('essay-body'), action, () => {
+            setEssayDirty(true);
+            renderEssayPreview();
+          });
+        }
+      });
     });
 
-    // View mode toggle (Split / Write / Preview)
+    // View mode toggles (Split / Write / Preview) for both Essays & Projects
     document.querySelectorAll('[data-view-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const target = btn.dataset.viewTarget;
         const mode = btn.dataset.viewMode;
-        state.essayViewMode = mode;
-        $('essay-workbench').dataset.mode = mode;
-        document.querySelectorAll('[data-view-mode]').forEach((b) => {
+        if (target === 'project') {
+          state.projectViewMode = mode;
+          $('project-workbench').dataset.mode = mode;
+        } else {
+          state.essayViewMode = mode;
+          $('essay-workbench').dataset.mode = mode;
+        }
+        document.querySelectorAll(`[data-view-target="${target}"]`).forEach((b) => {
           b.setAttribute('aria-pressed', b.dataset.viewMode === mode ? 'true' : 'false');
         });
       });
@@ -1769,6 +2225,28 @@
       }
     });
 
+    // Project image upload
+    $('btn-project-upload-img').addEventListener('click', () => $('project-image-file').click());
+    $('project-image-file').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const uploadedPath = await uploadImageFile(file);
+        const alt = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+        const ta = $('project-body');
+        const snippet = `![${alt}](${uploadedPath})`;
+        const start = ta.selectionStart;
+        ta.setRangeText(snippet, start, ta.selectionEnd, 'end');
+        ta.focus();
+        setProjectDirty(true);
+        renderProjectPreview();
+        showToast(`Uploaded ${uploadedPath}`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
     // Pinboard events
     $('btn-new-pin').addEventListener('click', () => {
       selectPin(-1);
@@ -1780,7 +2258,7 @@
     document.querySelectorAll('input[name="pinType"]').forEach((r) => {
       r.addEventListener('change', renderPinLivePreview);
     });
-    ['pin-title', 'pin-date', 'pin-body', 'pin-url', 'pin-source', 'pin-tags'].forEach((id) => {
+    ['pin-title', 'pin-date', 'pin-body', 'pin-url', 'pin-source'].forEach((id) => {
       $(id).addEventListener('input', renderPinLivePreview);
     });
     $('pin-home').addEventListener('change', renderPinLivePreview);
@@ -1809,7 +2287,7 @@
       }
     });
 
-    // Profile & Projects events
+    // Profile & Bio events
     $('site-form').addEventListener('submit', saveSiteConfig);
     $('site-avatar').addEventListener('input', updateAvatarPreview);
     $('btn-avatar-upload').addEventListener('click', () => $('avatar-image-file').click());
@@ -1830,13 +2308,28 @@
       state.site.bio.push('');
       renderBioRows();
     });
+    $('btn-add-bio-image').addEventListener('click', () => {
+      state.site.bioImages.push({ src: '', alt: '', caption: '' });
+      renderBioImageRows();
+    });
+    $('btn-bio-upload-img').addEventListener('click', () => $('bio-image-file').click());
+    $('bio-image-file').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const uploadedPath = await uploadImageFile(file);
+        const defaultAlt = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+        state.site.bioImages.push({ src: uploadedPath, alt: defaultAlt, caption: '' });
+        renderBioImageRows();
+        showToast(`Uploaded bio image to ${uploadedPath}. Click "Save Profile & Bio" to persist.`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
     $('btn-add-social').addEventListener('click', () => {
       state.site.socials.push({ label: '', url: '' });
       renderSocialRows();
-    });
-    $('btn-add-project').addEventListener('click', () => {
-      state.site.projects.push({ name: '', description: '', url: '', year: String(new Date().getFullYear()) });
-      renderProjectRows();
     });
 
     // GitHub & Deploy events
@@ -1853,14 +2346,15 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (state.activeTab === 'essays') saveCurrentEssay();
+        else if (state.activeTab === 'projects') saveCurrentProject();
         else if (state.activeTab === 'pinboard') saveCurrentPin();
         else if (state.activeTab === 'profile') saveSiteConfig();
       }
     });
 
-    // Warn before closing tab with unsaved essay changes
+    // Warn before closing tab with unsaved essay/project changes
     window.addEventListener('beforeunload', (e) => {
-      if (state.essayDirty) {
+      if (state.essayDirty || state.projectDirty) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -1875,7 +2369,10 @@
     try {
       const health = await apiRequest('/api/health');
       if (!health.ok) throw new Error('Studio backend health check failed.');
-      await Promise.all([loadEssays(), loadPins(), loadSiteConfig()]);
+      await Promise.all([loadEssays(), loadProjects(), loadPins(), loadSiteConfig()]);
+      // Re-render both previews now that both essays & projects are loaded for cross-wikilinks
+      renderEssayPreview();
+      renderProjectPreview();
       await refreshGitHubStatus({ silent: true });
     } catch (err) {
       setTopbarStatus('Backend unreachable', 'error');

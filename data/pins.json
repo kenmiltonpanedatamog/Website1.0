@@ -7,19 +7,17 @@
     "url": "",
     "source": "",
     "image": "",
-    "tags": ["notes", "tools"],
     "pinnedHome": true,
     "date": "2026-12-26"
   },
   {
     "id": "pin-2",
-    "type": "quote",
+    "type": "note",
     "title": "Less, but better",
     "body": "Good design is as little design as possible. Less, but better — because it concentrates on the essential aspects, and the products are not burdened with non-essentials.",
     "url": "",
     "source": "Dieter Rams",
     "image": "",
-    "tags": ["design", "reading"],
     "pinnedHome": true,
     "date": "2026-12-24"
   },
@@ -31,7 +29,6 @@
     "url": "",
     "source": "Site design notes",
     "image": "assets/uploads/pin-grid-sketch.svg",
-    "tags": ["design", "tools"],
     "pinnedHome": true,
     "date": "2026-12-23"
   },
@@ -43,7 +40,6 @@
     "url": "https://stephango.com/file-over-app",
     "source": "Steph Ango",
     "image": "",
-    "tags": ["tools", "notes", "reading"],
     "pinnedHome": true,
     "date": "2026-12-21"
   },
@@ -55,7 +51,6 @@
     "url": "",
     "source": "",
     "image": "",
-    "tags": ["design", "notes"],
     "pinnedHome": false,
     "date": "2026-12-18"
   },
@@ -67,7 +62,6 @@
     "url": "https://lexfridman.com/podcast/",
     "source": "Lex Fridman Podcast",
     "image": "",
-    "tags": ["reading"],
     "pinnedHome": false,
     "date": "2026-12-20"
   }

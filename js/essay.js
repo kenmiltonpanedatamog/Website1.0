@@ -1,6 +1,6 @@
 /**
  * Essay Reader: loads an essay by ?slug=..., displays Tercek side-margin header
- * with Title, Date, and GitHub-parsed Last Edited timestamp, and renders
+ * with Title, Date, and GitHub-parsed Last Edited timestamp (no tags), and renders
  * Obsidian-flavored Markdown with automatic left-margin <h2> headings.
  */
 (function () {
@@ -9,6 +9,7 @@
   let siteConfig = null;
   let currentEssay = null;
   let allEssays = [];
+  let allProjects = [];
 
   function getRequestedSlug() {
     const params = new URLSearchParams(window.location.search);
@@ -29,13 +30,13 @@
     } catch {
       siteConfig = {
         name: 'Ken',
-        github: { owner: 'kenmiltonpanedatamog', repo: 'Website1.0', branch: 'main', essaysPath: 'essays' },
+        github: { owner: 'kenmiltonpanedatamog', repo: 'Website1.0', branch: 'main', essaysPath: 'essays', projectsPath: 'projects' },
       };
     }
 
     const slug = getRequestedSlug();
     if (!slug) {
-      renderMissing('No essay specified. Choose an essay from the homepage.');
+      renderMissing('No essay specified. Choose an essay from the archive.');
       return;
     }
 
@@ -50,8 +51,13 @@
   async function loadAndRenderEssay(slug, forceLive) {
     const grid = document.getElementById('essay-grid');
     try {
-      const indexData = await window.GitHubBlog.loadEssaysIndex(siteConfig.github, { forceLive });
-      allEssays = indexData.essays || [];
+      const [essaysRes, projectsRes] = await Promise.all([
+        window.GitHubBlog.loadEssaysIndex(siteConfig.github, { forceLive }),
+        window.GitHubBlog.loadProjectsIndex(siteConfig.github, { forceLive }).catch(() => ({ projects: [] })),
+      ]);
+
+      allEssays = (essaysRes.essays || []).map((e) => ({ ...e, _kind: 'essay' }));
+      allProjects = (projectsRes.projects || []).map((p) => ({ ...p, _kind: 'project' }));
 
       currentEssay = allEssays.find((e) => e.slug === slug) || {
         slug,
@@ -60,20 +66,21 @@
         date: '',
         lastEdited: '',
         lastCommit: '',
-        tags: [],
+        _kind: 'essay',
       };
 
       const rawMarkdown = await window.GitHubBlog.loadEssayMarkdown(currentEssay, siteConfig.github, { forceLive });
       const rendered = window.ObsidianMarkdown.render(rawMarkdown, {
-        essays: allEssays,
+        essays: [...allEssays, ...allProjects],
+        resolveWikiHref: (target) =>
+          target._kind === 'project'
+            ? `project.html?slug=${encodeURIComponent(target.slug)}`
+            : `essay.html?slug=${encodeURIComponent(target.slug)}`,
         skipFirstH1: true,
       });
 
       const title = rendered.meta.title || currentEssay.title || slug;
       const date = rendered.meta.date || currentEssay.date || '';
-      const tags = Array.isArray(rendered.meta.tags) && rendered.meta.tags.length > 0
-        ? rendered.meta.tags
-        : currentEssay.tags || [];
       const wordCount = rendered.wordCount || currentEssay.wordCount || 0;
       const readMins = Math.max(1, Math.round(wordCount / 220));
 
@@ -83,8 +90,6 @@
       const dateEl = document.getElementById('essay-date');
       const editedEl = document.getElementById('essay-last-edited');
       const readEl = document.getElementById('essay-read-time');
-      const tagsGroup = document.getElementById('essay-tags-group');
-      const tagsEl = document.getElementById('essay-tags');
 
       if (titleEl) titleEl.textContent = title;
       if (dateEl) {
@@ -94,36 +99,17 @@
       renderLastEdited(editedEl, currentEssay.lastEdited, currentEssay.lastCommit, currentEssay.lastEditedSource);
       if (readEl) readEl.textContent = `${readMins} min read · ${wordCount} words`;
 
-      if (tagsGroup && tagsEl) {
-        if (tags.length > 0) {
-          tagsGroup.hidden = false;
-          tagsEl.innerHTML = '';
-          for (const t of tags) {
-            const span = document.createElement('span');
-            span.className = 'tag-pill';
-            span.textContent = `#${t}`;
-            tagsEl.appendChild(span);
-          }
-        } else {
-          tagsGroup.hidden = true;
-        }
-      }
-
-      // Clear previous essay body nodes (keep only the <header id="essay-header">)
       const header = document.getElementById('essay-header');
       Array.from(grid.children).forEach((child) => {
         if (child !== header) child.remove();
       });
 
-      // Inject parsed Markdown elements directly as children of .split-grid
-      // so every <h2 class="split-grid__aside"> sits cleanly in the left margin!
       const template = document.createElement('template');
       template.innerHTML = rendered.html;
       grid.appendChild(template.content);
 
       window.ObsidianMarkdown.wireCopyButtons(grid);
 
-      // Compute lightweight Obsidian-style backlinks from sibling essays
       await renderBacklinks(grid, currentEssay, title);
     } catch (err) {
       renderMissing(`Could not load essay "${slug}": ${err.message}`);
@@ -174,16 +160,26 @@
   }
 
   async function renderBacklinks(grid, essay, title) {
-    const others = allEssays.filter((e) => e.slug !== essay.slug);
-    if (others.length === 0) return;
+    const candidates = [
+      ...allEssays.filter((e) => e.slug !== essay.slug),
+      ...allProjects,
+    ];
+    if (candidates.length === 0) return;
 
-    const needles = [title.toLowerCase(), essay.slug.toLowerCase(), essay.slug.replace(/^\d{4}-\d{2}-\d{2}-/, '').toLowerCase()];
+    const needles = [
+      title.toLowerCase(),
+      essay.slug.toLowerCase(),
+      essay.slug.replace(/^\d{4}-\d{2}-\d{2}-/, '').toLowerCase(),
+    ];
     const linking = [];
 
     await Promise.all(
-      others.map(async (other) => {
+      candidates.map(async (other) => {
         try {
-          const md = await window.GitHubBlog.loadEssayMarkdown(other, siteConfig.github);
+          const md =
+            other._kind === 'project'
+              ? await window.GitHubBlog.loadProjectMarkdown(other, siteConfig.github)
+              : await window.GitHubBlog.loadEssayMarkdown(other, siteConfig.github);
           const matches = md.match(/\[\[([^\]]+)\]\]/g) || [];
           const hasLink = matches.some((raw) => {
             const target = raw.slice(2, -2).split('|')[0].trim().toLowerCase();
@@ -213,7 +209,10 @@
       const li = document.createElement('li');
       const a = document.createElement('a');
       a.className = 'leader-link';
-      a.href = `essay.html?slug=${encodeURIComponent(item.slug)}`;
+      a.href =
+        item._kind === 'project'
+          ? `project.html?slug=${encodeURIComponent(item.slug)}`
+          : `essay.html?slug=${encodeURIComponent(item.slug)}`;
       a.innerHTML =
         `<span class="leader-title">${window.ObsidianMarkdown.escapeHtml(item.title)}</span>` +
         `<span class="leader-dash" aria-hidden="true"></span>` +
