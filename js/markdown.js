@@ -341,7 +341,7 @@
       }
 
       // Fenced code block
-      const fenceMatch = line.match(/^```([A-Za-z0-9_-]*)\s*$/);
+      const fenceMatch = line.match(/^```([^\s`]*)(?:\s.*)?$/);
       if (fenceMatch) {
         const lang = fenceMatch[1] || '';
         const codeLines = [];
@@ -371,16 +371,15 @@
         continue;
       }
 
-      // Headings (# .. ####)
-      const hMatch = line.match(/^(#{1,4})\s+(.+?)\s*#*$/);
+      // Headings (# .. ######)
+      const hMatch = line.match(/^(#{1,6})\s+(.*)$/);
       if (hMatch) {
         const level = hMatch[1].length;
-        const text = hMatch[2];
+        const text = hMatch[2].replace(/\s+#*\s*$/, '').trim();
+        i++;
+        if (!text) continue;
         const id = slugifyHeading(text);
-        if (level === 1 && opts.skipFirstH1) {
-          i++;
-          continue;
-        }
+        if (level === 1 && opts.skipFirstH1) continue;
         // Tercek signature: H2 automatically lands in left side-margin column!
         if (level === 2) {
           htmlParts.push(`<h2 class="split-grid__aside" id="${escapeHtml(id)}">${renderInline(text, ctx)}</h2>`);
@@ -388,7 +387,6 @@
           const tag = level === 1 ? 'h2' : `h${level}`;
           htmlParts.push(`<${tag} id="${escapeHtml(id)}">${renderInline(text, ctx)}</${tag}>`);
         }
-        i++;
         continue;
       }
 
@@ -499,11 +497,13 @@
 
       // Paragraph (accumulate lines until blank line or block starter)
       const paraLines = [];
-      while (
-        i < n &&
-        contentLines[i].trim() !== '' &&
-        !/^(```|#{1,4}\s+|>\s?|\s*[-*+]\s+|\s*\d+\.\s+|(?:---|\*\*\*|___)\s*$)/.test(contentLines[i])
-      ) {
+      while (i < n && contentLines[i].trim() !== '') {
+        if (
+          paraLines.length > 0 &&
+          /^(```|#{1,6}\s+|>\s?|\s*[-*+]\s+|\s*\d+\.\s+|(?:---|\*\*\*|___)\s*$)/.test(contentLines[i])
+        ) {
+          break;
+        }
         paraLines.push(contentLines[i].trim());
         i++;
       }
