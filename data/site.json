@@ -1,8 +1,8 @@
 {
   "siteTitle": "Ken",
   "name": "Ken",
-  "subtitle": "Builder, thinker & technologist",
-  "avatar": "assets/avatar.svg",
+  "subtitle": "thinker & technologist",
+  "avatar": "assets/uploads/20261227-140958-file.jpg",
   "github": {
     "owner": "kenmiltonpanedatamog",
     "repo": "Website1.0",
@@ -11,13 +11,19 @@
     "projectsPath": "projects"
   },
   "bio": [
-    "Hi, I'm Ken. I build small, focused software tools and write about technology, abstraction, and systems that help people think more clearly.",
-    "Most of my work lives in [GitHub](https://github.com/kenmiltonpanedatamog), from lightweight desktop utilities like [QuickNote](https://github.com/kenmiltonpanedatamog/QuickNote) to personal knowledge systems built around [Obsidian](https://obsidian.md).",
-    "This corner of the web stays intentionally minimal — plain files, side-margin headings, essays and project notes synced from GitHub, and a small pinboard for ideas worth keeping."
+    "Hi, I'm Ken. I build niche software tools for my own use and write about technology, philosophy, and life.",
+    "I'm studying Computer Science at [Saint Louis University](https://www.slu.edu.ph/), aiming to work as a software or cybersecurity engineer. I use AI in my workflow and consider it an essential tool for building new technologies."
   ],
   "bioImages": [],
   "socials": [
-    { "label": "GitHub", "url": "https://github.com/kenmiltonpanedatamog" }
+    {
+      "label": "GitHub",
+      "url": "https://github.com/kenmiltonpanedatamog"
+    },
+    {
+      "label": "Instagram",
+      "url": "https://www.instagram.com/superuserken"
+    }
   ],
-  "footerNote": "Plain HTML, CSS & JS. Synced from GitHub."
+  "footerNote": "keep evolving"
 }
