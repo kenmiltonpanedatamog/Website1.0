@@ -1,92 +1,54 @@
+<img src="assets/avatar.svg" alt="Website 1.0 logo" width="64" />
+
 # Website 1.0
 
-Personal website, Obsidian Dark–themed blog synced straight from GitHub Markdown essays & projects, a curated pinboard, and a local publishing studio — built with plain HTML, CSS, JavaScript, and Python standard library tooling.
+Personal website with an Obsidian Dark blog synced from GitHub Markdown essays and projects, a pinboard, and a local publishing studio.
 
-## Project Structure
+[Live Demo](https://kenmiltonpanedatamog.github.io/Website1.0/)
 
-```text
-Website1.0/
-├── index.html                   # Home page (identity, bio, recent essays, projects, pinned highlights)
-├── essays.html                  # Complete essays archive
-├── essay.html                   # Essay reader (?slug=...) with side-margin headings & Obsidian Markdown
-├── projects.html                # Complete projects archive
-├── project.html                 # Project reader (?slug=...) with optional external link & Obsidian Markdown
-├── pinboard.html                # Full searchable/filterable pinboard (note, link, image)
-├── .nojekyll                    # Disables Jekyll processing on GitHub Pages
-├── css/
-│   └── style.css                # Obsidian Dark design tokens & Tercek split-grid layout
-├── js/
-│   ├── markdown.js              # Obsidian Markdown parser, callouts, [[wikilinks]], footnotes, syntax highlight
-│   ├── github-blog.js           # Manifest-first + live GitHub API loader with sessionStorage caching
-│   ├── site.js                  # Shared DOM helpers, bio/list/pin renderers, native lightbox, shell boot
-│   └── app.js                   # Unified page controller for all 6 public pages
-├── assets/
-│   ├── avatar.svg               # Default avatar
-│   └── uploads/                 # Images & diagrams for essays, projects, bio, and pins
-├── data/
-│   ├── site.json                # Profile, bio paragraphs, bio images, socials, GitHub repo config
-│   └── pins.json                # Pinboard items (note, link, image)
-├── essays/
-│   ├── *.md                     # Source essays (Markdown + YAML frontmatter)
-│   └── index.json               # Generated index with Git-backed last-edited timestamps
-├── projects/
-│   ├── *.md                     # Source projects (Markdown + YAML frontmatter + optional link)
-│   └── index.json               # Generated index with Git-backed last-edited timestamps
-├── scripts/
-│   └── build_essays_index.py    # Shared pure-Python collection parser & indexer (CLI + Studio in-process)
-├── editor/                      # Local-only publishing studio (excluded from GitHub Pages)
-├── edit                         # Launcher script for Website 1.0 Studio (excluded from Pages)
-└── .github/workflows/deploy.yml # Builds essays/ & projects/ indexes with Git history and deploys _site/
-```
+![Website 1.0 home page in Obsidian Dark theme](assets/preview.png)
 
-## Local Publishing Studio
+## Features
 
-To write essays or projects, update profile/bio/images, manage pins, upload assets, preview live, and publish to GitHub:
+- **Obsidian Dark reading experience** — Split-grid layout across Home, Essays, Projects, and Pinboard with `##` side-margin headings, `[[Wikilinks]]`, Linked Mentions backlinks, callouts, syntax-highlighted code blocks with copy buttons, tables, task lists, `==highlights==`, and footnotes.
+- **GitHub-backed content** — Loads Markdown essays and projects from manifest indexes (`essays/index.json`, `projects/index.json`) with live GitHub API fallback and `sessionStorage` caching.
+- **Git-derived timestamps** — `scripts/build_essays_index.py` records each entry's last-edited timestamp and short commit hash from Git history.
+- **Searchable pinboard** — Filterable notes, links, and images managed in `data/pins.json` with a native lightbox.
+- **Local publishing studio** — `./edit` launches a `127.0.0.1`-only editor and live preview (automatically excluded from GitHub Pages builds).
+
+## Prerequisites
+
+- **Python 3** (standard library only; no external packages required)
+- **Git** (optional for Git-backed `lastEdited` metadata)
+
+## Installation
 
 ```bash
+git clone https://github.com/kenmiltonpanedatamog/Website1.0.git
+cd Website1.0
 ./edit
 ```
 
-Opens **Website 1.0 Studio** at `http://127.0.0.1:4173/editor/` with a live preview of the site at `http://127.0.0.1:4173/`. Use `./edit --no-open --port 8080` to customize the port or skip auto-opening the browser.
+This opens **Website 1.0 Studio** at `http://127.0.0.1:4173/editor/` and the live preview at `http://127.0.0.1:4173/`. Pass `--no-open --port 8080` to change the port or skip opening a browser.
 
-The local studio (`editor/` and `./edit`) runs only on `127.0.0.1` and is excluded when GitHub Actions stages `_site/` for GitHub Pages.
+To preview the static site without the studio:
 
-## Preview Locally Without the Studio
-
-1. Regenerate `essays/index.json` and `projects/index.json` after editing Markdown files:
-   ```bash
-   python3 scripts/build_essays_index.py
-   ```
-2. Start a local static server from the repository root:
-   ```bash
-   python3 -m http.server 8000
-   ```
-3. Open `http://localhost:8000` in your browser.
-
-## Writing Essays & Projects
-
-Add Markdown files in `essays/` (e.g. `essays/2026-12-28-my-essay.md`) or `projects/` (e.g. `projects/2026-12-28-my-project.md`) with YAML frontmatter:
-
-```yaml
----
-title: My Title
-date: 2026-12-28
-link: https://github.com/kenmiltonpanedatamog/my-project # optional (projects only)
-summary: Optional short summary; auto-derived from the first paragraph if omitted.
-draft: false
----
+```bash
+python3 scripts/build_essays_index.py
+python3 -m http.server 8000
 ```
 
-- **Required frontmatter fields:** `title` (non-empty string) and `date` (`YYYY-MM-DD`).
-- **Optional fields:** `summary`, `link` (for projects), and `draft` (`true` excludes the item unless `--include-drafts` is passed).
-- **Obsidian Markdown:** Supports `##` side-margin headings, cross-collection `[[Wikilinks]]` and automatic Linked Mentions backlinks, callouts (`> [!note]`, `> [!tip]`, `> [!info]`, `> [!warning]`, `> [!danger]`, `> [!quote]`), fenced code blocks with syntax highlighting + copy button, tables, task lists, `==highlights==`, and footnotes (`[^1]`).
-- **Git-backed timestamps:** `scripts/build_essays_index.py` extracts each file's last-edited timestamp (`git log -1 --format=%cI`) and short commit hash (`%h`) from Git history, falling back to filesystem mtime for uncommitted files.
+## Configuration
 
-## GitHub Pages Deployment
+Site profile, bio, avatar, socials, and GitHub repository settings live in `data/site.json`, and pinboard items live in `data/pins.json`. Add Markdown entries with `title` and `date` YAML frontmatter under `essays/` or `projects/` (plus optional `summary`, `link` for projects, and `draft: true`).
 
-Pushes to `main` (or manual runs via **Actions → Deploy Static Site to GitHub Pages**) trigger `.github/workflows/deploy.yml`:
+| Variable | Description |
+| --- | --- |
+| `PORT` | Optional default port for `./edit` (defaults to `4173`). |
 
-1. Checks out the repository with `fetch-depth: 0` so full Git history is available for `lastEdited` timestamps.
-2. Runs `python3 scripts/build_essays_index.py` to generate fresh `essays/index.json` and `projects/index.json`.
-3. Stages only the public static site (`index.html`, `essays.html`, `essay.html`, `projects.html`, `project.html`, `pinboard.html`, `.nojekyll`, `css/`, `js/`, `data/`, `essays/`, `projects/`, `assets/`) into `_site/`.
-4. Uploads and deploys `_site/` via GitHub Pages Actions.
+Pushes to `main` automatically rebuild indexes, stamp CSS/JS asset URLs, and deploy `_site/` via `.github/workflows/deploy.yml`.
+
+## Tech Stack
+
+- Plain HTML, CSS, and vanilla JavaScript (zero build step, zero runtime dependencies)
+- Python 3 standard library (`scripts/build_essays_index.py`, `editor/`), GitHub Actions & GitHub Pages
