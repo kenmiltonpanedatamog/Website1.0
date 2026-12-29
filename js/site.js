@@ -261,6 +261,16 @@
     listEl.replaceChildren(...nodes);
   }
 
+  function renderReadingReflectionsList(listEl, items, limit) {
+    renderLeaderList(listEl, items, {
+      hrefBase: 'reading-reflection.html',
+      itemClass: 'leader-item',
+      emptyText: 'No reading reflections published yet.',
+      showSummary: false,
+      limit,
+    });
+  }
+
   function renderEssaysList(listEl, essays, limit) {
     renderLeaderList(listEl, essays, {
       hrefBase: 'essay.html',
@@ -419,6 +429,7 @@
     createBioImageFigure,
     renderBioContent,
     renderIdentityAndBio,
+    renderReadingReflectionsList,
     renderEssaysList,
     renderProjectsList,
     createPinCardElement,

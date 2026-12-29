@@ -59,18 +59,26 @@
     const path =
       collection === 'projects'
         ? gh.projectsPath || 'projects'
+        : collection === 'reading-reflections'
+        ? gh.readingReflectionsPath || 'reading-reflections'
         : gh.essaysPath || 'essays';
     return { owner, repo, branch, path };
   }
 
+  function getListKey(collection) {
+    if (collection === 'projects') return 'projects';
+    if (collection === 'reading-reflections') return 'readingReflections';
+    return 'essays';
+  }
+
   /**
-   * Fetch collection index ('essays' or 'projects') from local/Pages manifest first,
+   * Fetch collection index ('reading-reflections', 'essays', or 'projects') from local/Pages manifest first,
    * falling back to live GitHub REST API if unavailable or when forceLive is true.
    */
   async function loadCollectionIndex(collection, githubConfig, options) {
     const opts = options || {};
     const cfg = resolveGitHubConfig(githubConfig, collection);
-    const listKey = collection === 'projects' ? 'projects' : 'essays';
+    const listKey = getListKey(collection);
 
     if (!opts.forceLive) {
       try {
@@ -100,7 +108,7 @@
   }
 
   async function fetchCollectionFromGitHubApi(collection, cfg) {
-    const listKey = collection === 'projects' ? 'projects' : 'essays';
+    const listKey = getListKey(collection);
     const listUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${encodeURIComponent(cfg.path)}?ref=${encodeURIComponent(cfg.branch)}`;
     const files = await fetchJson(listUrl);
     if (!Array.isArray(files)) {
@@ -149,6 +157,21 @@
         if (collection === 'projects') {
           item.link = meta.link ? String(meta.link) : meta.url ? String(meta.url) : '';
         }
+        if (collection === 'reading-reflections') {
+          item.readingPeriod = meta.readingPeriod
+            ? String(meta.readingPeriod)
+            : meta.reading_period
+            ? String(meta.reading_period)
+            : meta.period
+            ? String(meta.period)
+            : '';
+          const rawSources = meta.sources || meta.source || [];
+          item.sources = Array.isArray(rawSources)
+            ? rawSources.map((s) => String(s).trim()).filter(Boolean)
+            : rawSources
+            ? [String(rawSources).trim()]
+            : [];
+        }
         return item;
       })
     );
@@ -164,6 +187,10 @@
       [listKey]: valid,
       items: valid,
     };
+  }
+
+  async function loadReadingReflectionsIndex(githubConfig, options) {
+    return loadCollectionIndex('reading-reflections', githubConfig, options);
   }
 
   async function loadEssaysIndex(githubConfig, options) {
@@ -193,6 +220,10 @@
     return fetchText(rawUrl);
   }
 
+  async function loadReadingReflectionMarkdown(entry, githubConfig, options) {
+    return loadMarkdownFile(entry, 'reading-reflections', githubConfig, options);
+  }
+
   async function loadEssayMarkdown(essayEntry, githubConfig, options) {
     return loadMarkdownFile(essayEntry, 'essays', githubConfig, options);
   }
@@ -217,9 +248,11 @@
 
   global.GitHubBlog = {
     loadCollectionIndex,
+    loadReadingReflectionsIndex,
     loadEssaysIndex,
     loadProjectsIndex,
     loadMarkdownFile,
+    loadReadingReflectionMarkdown,
     loadEssayMarkdown,
     loadProjectMarkdown,
     fetchLiveLastEdited,

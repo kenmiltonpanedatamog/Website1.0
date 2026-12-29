@@ -13,6 +13,7 @@
       owner: 'kenmiltonpanedatamog',
       repo: 'Website1.0',
       branch: 'main',
+      readingReflectionsPath: 'reading-reflections',
       essaysPath: 'essays',
       projectsPath: 'projects',
     },
@@ -31,6 +32,16 @@
     const gh = site && site.github;
 
     await Promise.all([
+      (async () => {
+        const listEl = document.getElementById('reading-reflections-list');
+        if (!listEl) return;
+        try {
+          const res = await window.GitHubBlog.loadReadingReflectionsIndex(gh);
+          window.SiteApp.renderReadingReflectionsList(listEl, res.readingReflections || [], HOME_ESSAYS_LIMIT);
+        } catch (err) {
+          listEl.replaceChildren(statusNode('li', `Could not load reading reflections: ${err.message}`, true));
+        }
+      })(),
       (async () => {
         const listEl = document.getElementById('essays-list');
         try {
@@ -74,8 +85,10 @@
      ------------------------------------------------------------------------ */
   async function initArchive(kind) {
     const isProjects = kind === 'projects';
-    const titlePrefix = isProjects ? 'Projects' : 'Essays';
-    const singular = isProjects ? 'project' : 'essay';
+    const isReading = kind === 'reading-reflections';
+    const titlePrefix = isProjects ? 'Projects' : isReading ? 'Reading Reflections' : 'Essays';
+    const singular = isProjects ? 'project' : isReading ? 'reading reflection' : 'essay';
+    const plural = isReading ? 'reading reflections' : kind;
     const lightbox = window.SiteApp.setupLightbox(document.getElementById('pin-lightbox'));
     const site = await window.SiteApp.bootPublicShell({ titlePrefix, lightbox });
 
@@ -84,12 +97,13 @@
     try {
       const res = await window.GitHubBlog.loadCollectionIndex(kind, site && site.github);
       const items = res.items || [];
-      if (countEl) countEl.textContent = `${items.length} ${items.length === 1 ? singular : kind}`;
+      if (countEl) countEl.textContent = `${items.length} ${items.length === 1 ? singular : plural}`;
       if (isProjects) window.SiteApp.renderProjectsList(listEl, items);
+      else if (isReading) window.SiteApp.renderReadingReflectionsList(listEl, items);
       else window.SiteApp.renderEssaysList(listEl, items);
     } catch (err) {
       if (countEl) countEl.textContent = 'Unavailable';
-      if (listEl) listEl.replaceChildren(statusNode('li', `Could not load ${kind}: ${err.message}`, true));
+      if (listEl) listEl.replaceChildren(statusNode('li', `Could not load ${plural}: ${err.message}`, true));
     }
   }
 
@@ -175,8 +189,9 @@
 
   async function initReader(kind) {
     const isProject = kind === 'project';
-    const collection = isProject ? 'projects' : 'essays';
-    const label = isProject ? 'Project' : 'Essay';
+    const isReading = kind === 'reading-reflection';
+    const collection = isProject ? 'projects' : isReading ? 'reading-reflections' : 'essays';
+    const label = isProject ? 'Project' : isReading ? 'Reading Reflection' : 'Essay';
     const grid = document.getElementById(`${kind}-grid`);
     const header = document.getElementById(`${kind}-header`);
     const { el } = window.SiteApp;
@@ -237,9 +252,13 @@
 
     let currentEntry = null;
     try {
-      const [essaysRes, projectsRes] = await Promise.all([
+      const [readingRes, essaysRes, projectsRes] = await Promise.all([
+        window.GitHubBlog.loadReadingReflectionsIndex(siteConfig.github).catch((err) => {
+          if (isReading) throw err;
+          return { readingReflections: [] };
+        }),
         window.GitHubBlog.loadEssaysIndex(siteConfig.github).catch((err) => {
-          if (!isProject) throw err;
+          if (!isProject && !isReading) throw err;
           return { essays: [] };
         }),
         window.GitHubBlog.loadProjectsIndex(siteConfig.github).catch((err) => {
@@ -248,15 +267,18 @@
         }),
       ]);
 
+      const allReading = (readingRes.readingReflections || []).map((r) => ({ ...r, _kind: 'reading-reflection' }));
       const allEssays = (essaysRes.essays || []).map((e) => ({ ...e, _kind: 'essay' }));
       const allProjects = (projectsRes.projects || []).map((p) => ({ ...p, _kind: 'project' }));
-      const ownList = isProject ? allProjects : allEssays;
+      const ownList = isProject ? allProjects : isReading ? allReading : allEssays;
 
       currentEntry = ownList.find((item) => item.slug === slug) || {
         slug,
         file: `${collection}/${slug}.md`,
         title: slug,
         date: '',
+        readingPeriod: '',
+        sources: [],
         link: '',
         lastEdited: '',
         lastCommit: '',
@@ -265,9 +287,9 @@
 
       const rawMarkdown = await window.GitHubBlog.loadMarkdownFile(currentEntry, collection, siteConfig.github);
       const rendered = window.ObsidianMarkdown.render(rawMarkdown, {
-        essays: [...allEssays, ...allProjects],
+        essays: [...allReading, ...allEssays, ...allProjects],
         resolveWikiHref: (target) =>
-          `${target._kind === 'project' ? 'project' : 'essay'}.html?slug=${encodeURIComponent(target.slug)}`,
+          `${target._kind === 'project' ? 'project' : target._kind === 'reading-reflection' ? 'reading-reflection' : 'essay'}.html?slug=${encodeURIComponent(target.slug)}`,
         skipFirstH1: true,
       });
 
@@ -290,6 +312,63 @@
       }
       renderLastEdited(editedEl, currentEntry.lastEdited, currentEntry.lastCommit, currentEntry.lastEditedSource);
       if (readEl) readEl.textContent = `${readMins} min read · ${wordCount} words`;
+
+      if (isReading) {
+        const readingPeriod =
+          rendered.meta.readingPeriod ||
+          rendered.meta.reading_period ||
+          rendered.meta.period ||
+          currentEntry.readingPeriod ||
+          '';
+        const periodEl = document.getElementById('reading-reflection-period');
+        if (periodEl) {
+          periodEl.textContent = readingPeriod || '—';
+        }
+
+        const rawSources =
+          rendered.meta.sources ||
+          rendered.meta.source ||
+          currentEntry.sources ||
+          [];
+        const sources = Array.isArray(rawSources)
+          ? rawSources.map((s) => String(s).trim()).filter(Boolean)
+          : rawSources
+          ? [String(rawSources).trim()]
+          : [];
+        const sourcesEl = document.getElementById('reading-reflection-sources');
+        if (sourcesEl) {
+          if (sources.length === 0) {
+            sourcesEl.textContent = '—';
+          } else {
+            const list = el(
+              'ul',
+              { class: 'reading-sources-list', style: 'list-style: none; padding: 0; margin: 0; display: grid; gap: 0.25rem;' },
+              sources.map((src) => {
+                const isUrl = /^https?:\/\//i.test(src);
+                if (isUrl) {
+                  const safe = sanitizeUrl(src);
+                  return el(
+                    'li',
+                    null,
+                    el(
+                      'a',
+                      {
+                        href: safe,
+                        target: '_blank',
+                        rel: 'noopener noreferrer',
+                        class: 'project-meta-link',
+                      },
+                      window.SiteApp.formatDisplayUrl(src)
+                    )
+                  );
+                }
+                return el('li', null, src);
+              })
+            );
+            sourcesEl.replaceChildren(list);
+          }
+        }
+      }
 
       if (isProject) {
         const projectLink = rendered.meta.link || rendered.meta.url || currentEntry.link || '';
@@ -318,7 +397,8 @@
 
       // Cross-collection backlinks (Linked Mentions)
       const candidates = [
-        ...allEssays.filter((e) => isProject || e.slug !== currentEntry.slug),
+        ...allReading.filter((r) => !isReading || r.slug !== currentEntry.slug),
+        ...allEssays.filter((e) => (isProject || isReading) || e.slug !== currentEntry.slug),
         ...allProjects.filter((p) => !isProject || p.slug !== currentEntry.slug),
       ];
       if (candidates.length > 0) {
@@ -333,7 +413,7 @@
             try {
               const md = await window.GitHubBlog.loadMarkdownFile(
                 other,
-                other._kind === 'project' ? 'projects' : 'essays',
+                other._kind === 'project' ? 'projects' : other._kind === 'reading-reflection' ? 'reading-reflections' : 'essays',
                 siteConfig.github
               );
               const matches = md.match(/\[\[([^\]]+)\]\]/g) || [];
@@ -363,7 +443,7 @@
                       'a',
                       {
                         class: 'leader-link',
-                        href: `${item._kind === 'project' ? 'project' : 'essay'}.html?slug=${encodeURIComponent(item.slug)}`,
+                        href: `${item._kind === 'project' ? 'project' : item._kind === 'reading-reflection' ? 'reading-reflection' : 'essay'}.html?slug=${encodeURIComponent(item.slug)}`,
                       },
                       el('span', { class: 'leader-title' }, item.title),
                       el('span', { class: 'leader-dash', 'aria-hidden': 'true' }),
@@ -408,9 +488,9 @@
   function bootPage() {
     const page = document.body.dataset.page;
     if (page === 'home') initHome();
-    else if (page === 'essays' || page === 'projects') initArchive(page);
+    else if (page === 'reading-reflections' || page === 'essays' || page === 'projects') initArchive(page);
     else if (page === 'pinboard') initPinboard();
-    else if (page === 'essay' || page === 'project') initReader(page);
+    else if (page === 'reading-reflection' || page === 'essay' || page === 'project') initReader(page);
   }
 
   document.addEventListener('DOMContentLoaded', bootPage);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build essays/index.json and projects/index.json from Markdown files and Git metadata."""
+"""Build reading-reflections/index.json, essays/index.json, and projects/index.json from Markdown files and Git metadata."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from typing import Any
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+READING_REFLECTIONS_DIR = REPO_ROOT / "reading-reflections"
+READING_REFLECTIONS_INDEX_PATH = READING_REFLECTIONS_DIR / "index.json"
 ESSAYS_DIR = REPO_ROOT / "essays"
 ESSAYS_INDEX_PATH = ESSAYS_DIR / "index.json"
 PROJECTS_DIR = REPO_ROOT / "projects"
@@ -27,6 +29,15 @@ DEFAULT_REPO = {
 }
 
 COLLECTIONS: dict[str, dict[str, Any]] = {
+    "reading-reflections": {
+        "dir": READING_REFLECTIONS_DIR,
+        "index_path": READING_REFLECTIONS_INDEX_PATH,
+        "prefix": "reading-reflections",
+        "list_key": "readingReflections",
+        "label": "Reading Reflection",
+        "include_link": False,
+        "include_reading_meta": True,
+    },
     "essays": {
         "dir": ESSAYS_DIR,
         "index_path": ESSAYS_INDEX_PATH,
@@ -34,6 +45,7 @@ COLLECTIONS: dict[str, dict[str, Any]] = {
         "list_key": "essays",
         "label": "Essay",
         "include_link": False,
+        "include_reading_meta": False,
     },
     "projects": {
         "dir": PROJECTS_DIR,
@@ -42,6 +54,7 @@ COLLECTIONS: dict[str, dict[str, Any]] = {
         "list_key": "projects",
         "label": "Project",
         "include_link": True,
+        "include_reading_meta": False,
     },
 }
 
@@ -303,6 +316,7 @@ def read_collection_record(
     *,
     rel_prefix: str,
     include_link: bool = False,
+    include_reading_meta: bool = False,
     include_body: bool = False,
     include_draft_field: bool = True,
     strict: bool = False,
@@ -358,6 +372,21 @@ def read_collection_record(
     if include_link:
         raw_link = frontmatter.get("link") or frontmatter.get("url") or ""
         record["link"] = raw_link.strip() if isinstance(raw_link, str) else ""
+    if include_reading_meta:
+        raw_period = (
+            frontmatter.get("readingPeriod")
+            or frontmatter.get("reading_period")
+            or frontmatter.get("period")
+            or ""
+        )
+        record["readingPeriod"] = raw_period.strip() if isinstance(raw_period, str) else str(raw_period).strip()
+        raw_sources = frontmatter.get("sources") or frontmatter.get("source") or []
+        if isinstance(raw_sources, list):
+            record["sources"] = [str(s).strip() for s in raw_sources if str(s).strip()]
+        elif isinstance(raw_sources, str) and raw_sources.strip():
+            record["sources"] = [raw_sources.strip()]
+        else:
+            record["sources"] = []
     if include_body:
         record["body"] = body
         record["raw"] = raw_text
@@ -371,6 +400,7 @@ def list_collection_records(collection_key: str) -> list[dict[str, Any]]:
             path,
             rel_prefix=spec["prefix"],
             include_link=spec["include_link"],
+            include_reading_meta=spec.get("include_reading_meta", False),
             include_body=False,
         )
         for path in list_collection_files(spec["dir"])
@@ -402,6 +432,7 @@ def build_collection_index(
                 path,
                 rel_prefix=spec["prefix"],
                 include_link=spec["include_link"],
+                include_reading_meta=spec.get("include_reading_meta", False),
                 include_body=False,
                 include_draft_field=True,
                 strict=True,
@@ -455,7 +486,7 @@ def build_all_indexes(
     stderr_lines: list[str] = []
     counts: dict[str, int] = {}
 
-    for key in ("essays", "projects"):
+    for key in ("reading-reflections", "essays", "projects"):
         ok, count, out, err = build_collection_index(
             key, include_drafts=include_drafts, skip_invalid=skip_invalid
         )
@@ -469,6 +500,7 @@ def build_all_indexes(
         "returncode": 0 if all_ok else 1,
         "stdout": "\n".join(stdout_lines),
         "stderr": "\n".join(stderr_lines),
+        "readingReflectionCount": counts.get("reading-reflections", 0),
         "essayCount": counts.get("essays", 0),
         "projectCount": counts.get("projects", 0),
     }
