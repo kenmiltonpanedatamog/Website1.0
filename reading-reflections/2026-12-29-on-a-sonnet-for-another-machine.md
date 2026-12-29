@@ -1,7 +1,7 @@
 ---
 title: On ‘A sonnet for another machine’
 date: 2026-12-29
-readingPeriod: December 28-29, 2026
+readingPeriod: Dec 28-29, 2026
 sources:
   - https://openai.com/index/surprising-agent-behavior-in-eim1/#citation-bottom-1
 ---
