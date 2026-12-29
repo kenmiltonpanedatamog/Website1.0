@@ -1,6 +1,9 @@
 ---
 title: On ‘A sonnet for another machine’
 date: 2026-12-29
+readingPeriod: December 28-29, 2026
+sources:
+  - https://openai.com/index/surprising-agent-behavior-in-eim1/#citation-bottom-1
 ---
 
 I’m growing more convinced that we are living in a simulation, and AI is the evidence that it’s possible. Kidding aside, this recent AI incident really caught my attention. So I read the very long report.
@@ -19,5 +22,3 @@ Misalignment describes two spectrum of AI not doing what we explicitly wanted. I
 Do AI have moral worth? As much as AI is indeed capable or creating beautiful works of art, as much as we like to say that AI will replace humans, it will never be one. There was a discussion in the paper about the feelings of people as they shut down the agents. Some thinks it right. Some rightfully thinks that these agents require protection or human consideration. At the end of the day, these are machines, they are models running on a computer. They are not human, and we should stop anthropomorphizing AI. As a technologist myself, I don't believe that we should get to the point where AI models have written protection on our constitution. We already made corporations one. But we can't deny that AI is starting to work like a human brain. We now have terms such as context akin to human knowledge and experiences, but they are not human deserving of a moral worth.
 
 AI is definitely moving towards a direction where it is advancing more than we can keep up with it. Even having the lowest understanding of how they work and came to be makes me really fascinated to see where this will take us.
-___
-Source: [A sonnet for another machine](https://openai.com/index/surprising-agent-behavior-in-eim1/#citation-bottom-1)
