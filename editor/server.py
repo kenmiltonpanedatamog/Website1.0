@@ -129,11 +129,26 @@ def yaml_scalar(value: str) -> str:
 
 
 def serialize_markdown_doc(
-    *, title: str, date_str: str, summary: str, draft: bool, body: str, link: str = ""
+    *,
+    title: str,
+    date_str: str,
+    summary: str,
+    draft: bool,
+    body: str,
+    link: str = "",
+    reading_period: str = "",
+    sources: list[str] | None = None,
 ) -> str:
     lines = ["---", f"title: {yaml_scalar(title)}", f"date: {date_str}"]
     if link.strip():
         lines.append(f"link: {yaml_scalar(link.strip())}")
+    if reading_period.strip():
+        lines.append(f"readingPeriod: {yaml_scalar(reading_period.strip())}")
+    clean_sources = [s.strip() for s in (sources or []) if s.strip()]
+    if clean_sources:
+        lines.append("sources:")
+        for src in clean_sources:
+            lines.append(f"  - {yaml_scalar(src)}")
     if summary.strip():
         lines.append(f"summary: {yaml_scalar(summary.strip())}")
     if draft:
@@ -144,16 +159,29 @@ def serialize_markdown_doc(
     return "\n".join(lines) + (f"\n\n{clean_body}\n" if clean_body else "\n")
 
 
-def parse_collection_payload(payload: Any, *, include_link: bool, label: str) -> dict[str, Any]:
+def parse_collection_payload(
+    payload: Any, *, include_link: bool, include_reading_meta: bool, label: str
+) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ApiError(HTTPStatus.BAD_REQUEST, f"{label} payload must be a JSON object.")
     title = str(payload.get("title") or "").strip()
     if not title:
         raise ApiError(HTTPStatus.BAD_REQUEST, "Title is required and cannot be empty.")
+    reading_period = ""
+    sources: list[str] = []
+    if include_reading_meta:
+        reading_period = str(payload.get("readingPeriod") or "").strip()
+        raw_sources = payload.get("sources")
+        if isinstance(raw_sources, list):
+            sources = [str(s).strip() for s in raw_sources if str(s).strip()]
+        elif isinstance(raw_sources, str):
+            sources = [line.strip() for line in raw_sources.splitlines() if line.strip()]
     return {
         "title": title,
         "date_str": validate_date(payload.get("date")),
         "link": validate_optional_link(payload.get("link")) if include_link else "",
+        "reading_period": reading_period,
+        "sources": sources,
         "summary": str(payload.get("summary") or "").strip(),
         "draft": bool(payload.get("draft", False)),
         "body": str(payload.get("body") or ""),
@@ -762,6 +790,7 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
         prefix: str = spec["prefix"]
         label: str = spec["label"]
         include_link: bool = spec["include_link"]
+        include_reading_meta: bool = spec.get("include_reading_meta", False)
 
         if method == "GET" and raw_slug is None:
             return HTTPStatus.OK, indexer.list_collection_records(key)
@@ -772,12 +801,21 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             if not target.is_file():
                 raise ApiError(HTTPStatus.NOT_FOUND, f"{label} '{slug}' not found.")
             return HTTPStatus.OK, indexer.read_collection_record(
-                target, rel_prefix=prefix, include_link=include_link, include_body=True
+                target,
+                rel_prefix=prefix,
+                include_link=include_link,
+                include_reading_meta=include_reading_meta,
+                include_body=True,
             )
 
         if method == "POST" and raw_slug is None:
             payload = self.read_json_body()
-            fields = parse_collection_payload(payload, include_link=include_link, label=label)
+            fields = parse_collection_payload(
+                payload,
+                include_link=include_link,
+                include_reading_meta=include_reading_meta,
+                label=label,
+            )
             custom_slug = str(payload.get("slug") or "").strip()
             slug = (
                 validate_slug(custom_slug)
@@ -798,7 +836,11 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
                 idx_result = indexer.build_all_indexes()
 
             record = indexer.read_collection_record(
-                target, rel_prefix=prefix, include_link=include_link, include_body=True
+                target,
+                rel_prefix=prefix,
+                include_link=include_link,
+                include_reading_meta=include_reading_meta,
+                include_body=True,
             )
             record["indexRebuilt"] = idx_result["ok"]
             return HTTPStatus.CREATED, record
@@ -810,7 +852,12 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             if not existing.is_file():
                 raise ApiError(HTTPStatus.NOT_FOUND, f"{label} '{slug}' not found.")
 
-            fields = parse_collection_payload(payload, include_link=include_link, label=label)
+            fields = parse_collection_payload(
+                payload,
+                include_link=include_link,
+                include_reading_meta=include_reading_meta,
+                label=label,
+            )
             new_slug_raw = payload.get("newSlug")
             target_slug = (
                 validate_slug(new_slug_raw)
@@ -832,7 +879,11 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
                 idx_result = indexer.build_all_indexes()
 
             record = indexer.read_collection_record(
-                target, rel_prefix=prefix, include_link=include_link, include_body=True
+                target,
+                rel_prefix=prefix,
+                include_link=include_link,
+                include_reading_meta=include_reading_meta,
+                include_body=True,
             )
             record["indexRebuilt"] = idx_result["ok"]
             return HTTPStatus.OK, record

@@ -446,6 +446,10 @@
           $(`${p}-title`).value = '';
           $(`${p}-date`).value = todayIso();
           if (cfg.includeLink) $(`${p}-link`).value = '';
+          if (cfg.includeReadingMeta) {
+            $(`${p}-period`).value = '';
+            $(`${p}-sources`).value = '';
+          }
           $(`${p}-summary`).value = '';
           $(`${p}-draft`).checked = false;
           $(`${p}-custom-slug`).value = '';
@@ -460,6 +464,10 @@
           $(`${p}-title`).value = item.title || '';
           $(`${p}-date`).value = item.date || '';
           if (cfg.includeLink) $(`${p}-link`).value = item.link || '';
+          if (cfg.includeReadingMeta) {
+            $(`${p}-period`).value = item.readingPeriod || '';
+            $(`${p}-sources`).value = Array.isArray(item.sources) ? item.sources.join('\n') : (item.sources || '');
+          }
           $(`${p}-summary`).value = item.summary || '';
           $(`${p}-draft`).checked = Boolean(item.draft);
           $(`${p}-custom-slug`).value = item.slug || '';
@@ -516,6 +524,10 @@
         const title = ($(`${p}-title`).value || '').trim() || `Untitled ${label}`;
         const dateVal = ($(`${p}-date`).value || '').trim();
         const linkVal = cfg.includeLink ? ($(`${p}-link`).value || '').trim() : '';
+        const periodVal = cfg.includeReadingMeta ? ($(`${p}-period`).value || '').trim() : '';
+        const sourcesVal = cfg.includeReadingMeta
+          ? ($(`${p}-sources`).value || '').split('\n').map((s) => s.trim()).filter(Boolean)
+          : [];
         const body = $(`${p}-body`).value || '';
 
         const rendered = window.ObsidianMarkdown.render(body, {
@@ -537,6 +549,22 @@
             `<div class="essay-meta__group"><dt>Project link</dt>` +
             `<dd><a class="project-meta-link" href="${esc(safeUrl)}"${extAttrs}>${LINK_ICON_SVG}<span>${esc(formatDisplayUrl(linkVal))}</span></a></dd></div>`;
         }
+        let readingGroupsHtml = '';
+        if (cfg.includeReadingMeta) {
+          readingGroupsHtml += `<div class="essay-meta__group"><dt>Reading period</dt><dd>${periodVal ? esc(periodVal) : '—'}</dd></div>`;
+          const sourcesHtml = sourcesVal.length
+            ? sourcesVal
+                .map((src) => {
+                  if (/^https?:\/\//i.test(src)) {
+                    const safe = sanitizeUrl(src);
+                    return `<div><a class="project-meta-link" href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${esc(formatDisplayUrl(src))}</a></div>`;
+                  }
+                  return `<div>${esc(src)}</div>`;
+                })
+                .join('')
+            : '—';
+          readingGroupsHtml += `<div class="essay-meta__group"><dt>Sources</dt><dd>${sourcesHtml}</dd></div>`;
+        }
 
         const headerHtml =
           `<header class="split-grid__aside essay-header">` +
@@ -545,6 +573,7 @@
               `<div class="essay-meta__group"><dt>Date</dt><dd>${esc(dateVal ? formatDateDot(dateVal) : 'YYYY-MM-DD')}</dd></div>` +
               `<div class="essay-meta__group"><dt>Last edited</dt><dd>${esc(lastEditedText)}</dd></div>` +
               linkGroupHtml +
+              readingGroupsHtml +
               `<div class="essay-meta__group"><dt>Length</dt><dd>${words} words · ${mins} min read</dd></div>` +
             `</dl>` +
           `</header>`;
@@ -592,6 +621,10 @@
           body: $(`${p}-body`).value,
         };
         if (cfg.includeLink) payload.link = linkVal;
+        if (cfg.includeReadingMeta) {
+          payload.readingPeriod = ($(`${p}-period`).value || '').trim();
+          payload.sources = ($(`${p}-sources`).value || '').split('\n').map((s) => s.trim()).filter(Boolean);
+        }
 
         const saveBtn = $(`btn-save-${p}`);
         saveBtn.disabled = true;
@@ -663,6 +696,7 @@
 
         const fieldIds = [`${p}-title`, `${p}-date`, `${p}-summary`, `${p}-custom-slug`, `${p}-body`];
         if (cfg.includeLink) fieldIds.push(`${p}-link`);
+        if (cfg.includeReadingMeta) fieldIds.push(`${p}-period`, `${p}-sources`);
         fieldIds.forEach((id) => {
           $(id).addEventListener('input', () => {
             ctrl.setDirty(true);
@@ -1666,6 +1700,7 @@
       plural: 'reading-reflections',
       label: 'Reading Reflection',
       includeLink: false,
+      includeReadingMeta: true,
       emptyPreviewHtml:
         '<p style="color: var(--text-faint);">Start writing your reading reflection on the left. Any <code>## Heading</code> automatically aligns in the left side-margin rail.</p>',
       onCatalogChanged: () => {
