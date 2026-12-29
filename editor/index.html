@@ -580,7 +580,7 @@
                     </div>
                     <div class="checkbox-row">
                       <input type="checkbox" id="project-draft" name="projectDraft">
-                      <label for="project-draft">Save as draft</label>
+                      <label for="project-draft">Save as draft (excluded from published site)</label>
                     </div>
                   </div>
                 </div>
@@ -646,6 +646,19 @@
                 <h2 class="pane-title">Notes</h2>
                 <button id="btn-new-note" type="button" class="btn btn--primary btn--sm">+ New Note</button>
               </div>
+              <search class="list-pane__search">
+                <label for="note-search" class="visually-hidden">Filter notes</label>
+                <input
+                  type="search"
+                  id="note-search"
+                  name="noteSearch"
+                  class="input input--sm"
+                  placeholder="Search title, body, or source…"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                >
+              </search>
               <ul id="note-list" class="item-list" aria-label="Saved notes"></ul>
             </aside>
 
@@ -654,11 +667,12 @@
               <form id="note-form" class="structured-form" aria-labelledby="note-form-heading" novalidate>
                 <div class="editor-pane__bar">
                   <div class="editor-pane__bar-left">
-                    <h2 id="note-form-heading" class="pane-title">Edit Note</h2>
-                    <span id="note-id-badge" class="mono-pill">new</span>
+                    <h2 id="note-form-heading" class="pane-title">New Note</h2>
+                    <span id="note-id-badge" class="mono-pill">unsaved</span>
+                    <span id="note-dirty-badge" class="dirty-badge" hidden>Unsaved changes</span>
                   </div>
                   <div class="editor-pane__bar-right">
-                    <button id="btn-delete-note" type="button" class="btn btn--danger btn--sm" hidden>Delete Note</button>
+                    <button id="btn-delete-note" type="button" class="btn btn--danger btn--sm" hidden>Delete</button>
                     <button id="btn-save-note" type="submit" class="btn btn--primary btn--sm">Save Note</button>
                   </div>
                 </div>
@@ -806,6 +820,7 @@
               <div class="editor-pane__bar-left">
                 <h2 id="profile-form-heading" class="pane-title">Profile &amp; Bio</h2>
                 <span class="mono-pill">data/site.json</span>
+                <span id="site-dirty-badge" class="dirty-badge" hidden>Unsaved changes</span>
               </div>
               <div class="editor-pane__bar-right">
                 <button id="btn-save-site" type="submit" class="btn btn--primary btn--sm">Save Profile &amp; Bio</button>

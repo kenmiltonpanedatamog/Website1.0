@@ -2,8 +2,8 @@
 title: QuickNote
 date: 2026-12-27
 link: https://github.com/kenmiltonpanedatamog/QuickNote
-summary: Markdown quick note composer
 pinned: true
+summary: Cross-platform Markdown quick note composer with a global hotkey, daily notes, slash commands, and optional typewriter sounds.
 ---
 
 ![](assets/uploads/20261227-145440-screenshot_20261227_145420.png)

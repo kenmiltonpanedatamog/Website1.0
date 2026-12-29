@@ -19,6 +19,7 @@
     activeAboutSection: 'projects',
     notes: [],
     currentNoteIndex: -1,
+    noteDirty: false,
     site: null,
     siteDirty: false,
     githubStatus: null,
@@ -464,7 +465,8 @@
 
         const filtered = ordered.filter((item) => {
           if (!query) return true;
-          return `${item.title} ${item.slug} ${item.date} ${formatDate(item.date)} ${item.link || ''}`.toLowerCase().includes(query);
+          const sourcesText = Array.isArray(item.sources) ? item.sources.join(' ') : '';
+          return `${item.title} ${item.slug} ${item.summary || ''} ${item.readingPeriod || ''} ${sourcesText} ${item.date} ${formatDate(item.date)} ${item.link || ''}`.toLowerCase().includes(query);
         });
 
         if (filtered.length === 0) {
@@ -933,25 +935,48 @@
     if (radio) radio.checked = true;
   }
 
-  function buildNoteListItem(pin, globalIdx, groupIdx, groupLen, isPinned) {
+  function setNoteDirty(flag) {
+    state.noteDirty = Boolean(flag);
+    const badge = $('note-dirty-badge');
+    if (badge) badge.hidden = !state.noteDirty;
+  }
+
+  async function confirmDiscardNote(actionPrompt, confirmLabel) {
+    if (!state.noteDirty) return true;
+    return confirmDialog({
+      title: 'Discard unsaved note changes?',
+      message: `You have unsaved edits in the current note. ${actionPrompt}`,
+      confirmLabel,
+    });
+  }
+
+  function buildNoteListItem(pin, globalIdx, groupIdx, groupLen, isPinned, canReorder) {
     const safeType = ALLOWED_NOTE_TYPES.has(pin.type) ? pin.type : 'note';
+    const btn = el(
+      'button',
+      { type: 'button', class: 'list-item__btn', onclick: () => selectNote(globalIdx) },
+      el('div', { class: 'list-item__top' }, el('span', { class: 'list-item__title' }, pin.title || pin.id)),
+      el(
+        'div',
+        { class: 'list-item__meta' },
+        el('span', { class: 'mini-badge mini-badge--accent' }, safeType),
+        pin.date ? el('span', null, formatDate(pin.date)) : null
+      )
+    );
+    if (!canReorder) {
+      return el(
+        'li',
+        { class: `list-item${globalIdx === state.currentNoteIndex ? ' list-item--active' : ''}` },
+        btn
+      );
+    }
     return el(
       'li',
       { class: `list-item${globalIdx === state.currentNoteIndex ? ' list-item--active' : ''}` },
       el(
         'div',
         { class: 'list-item__row' },
-        el(
-          'button',
-          { type: 'button', class: 'list-item__btn', onclick: () => selectNote(globalIdx) },
-          el('div', { class: 'list-item__top' }, el('span', { class: 'list-item__title' }, pin.title || pin.id)),
-          el(
-            'div',
-            { class: 'list-item__meta' },
-            el('span', { class: 'mini-badge mini-badge--accent' }, safeType),
-            pin.date ? el('span', null, formatDate(pin.date)) : null
-          )
-        ),
+        btn,
         el(
           'div',
           { class: 'list-item__reorder' },
@@ -986,33 +1011,48 @@
 
   function renderNoteList() {
     const list = $('note-list');
+    const searchEl = $('note-search');
+    const query = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
     $('count-notes').textContent = String(state.notes.length);
 
-    if (state.notes.length === 0) {
-      const empty = el('li', { class: 'empty-hint' }, 'No notes yet. Click "+ New Note".');
+    const indexed = state.notes
+      .map((pin, idx) => ({ pin, idx }))
+      .filter(({ pin }) => {
+        if (!query) return true;
+        const hay = `${pin.title || ''} ${pin.body || ''} ${pin.source || ''} ${pin.url || ''} ${pin.type || ''} ${pin.date || ''} ${formatDate(pin.date)} ${pin.id || ''}`.toLowerCase();
+        return hay.includes(query);
+      });
+
+    if (indexed.length === 0) {
+      const empty = el(
+        'li',
+        { class: 'empty-hint' },
+        query ? 'No notes match your search.' : 'No notes yet. Click "+ New Note".'
+      );
       empty.style.padding = '0.75rem';
       list.replaceChildren(empty);
       return;
     }
 
+    const canReorder = !query;
     const pinnedEntries = [];
     const unpinnedEntries = [];
-    state.notes.forEach((pin, idx) => {
-      if (pin.pinnedHome) pinnedEntries.push({ pin, idx });
-      else unpinnedEntries.push({ pin, idx });
+    indexed.forEach((entry) => {
+      if (entry.pin.pinnedHome) pinnedEntries.push(entry);
+      else unpinnedEntries.push(entry);
     });
 
     const nodes = [];
     if (pinnedEntries.length > 0) {
       nodes.push(el('li', { class: 'list-group-label' }, `Pinned (Homepage) · ${pinnedEntries.length}`));
       pinnedEntries.forEach(({ pin, idx }, gIdx) => {
-        nodes.push(buildNoteListItem(pin, idx, gIdx, pinnedEntries.length, true));
+        nodes.push(buildNoteListItem(pin, idx, gIdx, pinnedEntries.length, true, canReorder));
       });
     }
     if (unpinnedEntries.length > 0) {
       nodes.push(el('li', { class: 'list-group-label' }, `Unpinned · ${unpinnedEntries.length}`));
       unpinnedEntries.forEach(({ pin, idx }, gIdx) => {
-        nodes.push(buildNoteListItem(pin, idx, gIdx, unpinnedEntries.length, false));
+        nodes.push(buildNoteListItem(pin, idx, gIdx, unpinnedEntries.length, false, canReorder));
       });
     }
     list.replaceChildren(...nodes);
@@ -1045,14 +1085,18 @@
     );
   }
 
-  function selectNote(index) {
+  async function selectNote(index, opts) {
+    if (!(opts && opts.skipConfirm)) {
+      const label = index < 0 ? 'Start a new note anyway?' : 'Switch anyway?';
+      if (!(await confirmDiscardNote(label, index < 0 ? 'Discard' : 'Discard & Switch'))) return;
+    }
     showBannerError('note-error-banner', '');
     if (validationHelper) validationHelper.clearFormErrors($('note-form'));
 
     if (index < 0 || index >= state.notes.length) {
       state.currentNoteIndex = -1;
       $('note-form-heading').textContent = 'New Note';
-      $('note-id-badge').textContent = 'new';
+      $('note-id-badge').textContent = 'unsaved';
       setSelectedNoteType('note');
       $('note-title').value = '';
       $('note-date').value = todayIso();
@@ -1078,6 +1122,7 @@
       $('btn-delete-note').hidden = false;
     }
 
+    setNoteDirty(false);
     updateNoteImageThumb();
     renderNoteList();
     renderNoteLivePreview();
@@ -1091,7 +1136,7 @@
     const grouped = [...pinned, ...unpinned];
     state.notes = await apiRequest('/api/notes', { method: 'PUT', body: grouped });
     const nextIdx = activeId ? state.notes.findIndex((p) => p.id === activeId) : -1;
-    selectNote(nextIdx);
+    await selectNote(nextIdx, { skipConfirm: true });
     if (toastMsg) showToast(toastMsg, 'success');
     refreshGitHubStatus({ silent: true });
   }
@@ -1158,6 +1203,7 @@
 
     const saveBtn = $('btn-save-note');
     saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
     try {
       await persistNotes(nextPins, targetIdx, `Saved note "${pinObj.title}".`);
     } catch (err) {
@@ -1165,6 +1211,7 @@
       showToast(err.message, 'error');
     } finally {
       saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Note';
     }
   }
 
@@ -1192,12 +1239,17 @@
 
   async function loadNotes() {
     state.notes = await apiRequest('/api/notes');
-    selectNote(-1);
+    await selectNote(-1, { skipConfirm: true });
   }
 
   /* ========================================================================
      TAB 4: PROFILE & BIO (data/site.json)
      ======================================================================== */
+  function setSiteDirty(flag) {
+    state.siteDirty = Boolean(flag);
+    const badge = $('site-dirty-badge');
+    if (badge) badge.hidden = !state.siteDirty;
+  }
   function updateAvatarPreview() {
     $('site-avatar-preview').src = resolvePreviewAssetUrl(($('site-avatar').value || '').trim() || 'assets/avatar.svg');
   }
@@ -1225,7 +1277,7 @@
           onclick: () => {
             const [m] = list.splice(index, 1);
             list.splice(index - 1, 0, m);
-            state.siteDirty = true;
+            setSiteDirty(true);
             onChanged();
           },
         },
@@ -1241,7 +1293,7 @@
           onclick: () => {
             const [m] = list.splice(index, 1);
             list.splice(index + 1, 0, m);
-            state.siteDirty = true;
+            setSiteDirty(true);
             onChanged();
           },
         },
@@ -1254,7 +1306,7 @@
           class: 'btn btn--danger btn--xs',
           onclick: () => {
             list.splice(index, 1);
-            state.siteDirty = true;
+            setSiteDirty(true);
             onChanged();
           },
         },
@@ -1297,7 +1349,7 @@
                   onclick: () =>
                     insertMarkdownSnippet(textarea, 'link', () => {
                       state.site.bio[idx] = textarea.value;
-                      state.siteDirty = true;
+                      setSiteDirty(true);
                       renderBioPreview();
                     }),
                 },
@@ -1537,7 +1589,7 @@
     renderBioImageRows();
     renderSocialRows();
     syncSectionAboutEditor();
-    state.siteDirty = false;
+    setSiteDirty(false);
   }
 
   async function saveSiteConfig(event, options) {
@@ -1783,6 +1835,7 @@
         'success'
       );
       await Promise.all([
+        collections.reading.load(collections.reading.currentSlug),
         collections.essay.load(collections.essay.currentSlug),
         collections.project.load(collections.project.currentSlug),
       ]);
@@ -1858,7 +1911,7 @@
           if (state.site && state.site.sectionAbout) {
             state.site.sectionAbout[state.activeAboutSection] = aboutTextarea.value;
           }
-          state.siteDirty = true;
+          setSiteDirty(true);
           renderSectionAboutPreview();
         },
       });
@@ -1866,29 +1919,41 @@
         if (state.site && state.site.sectionAbout) {
           state.site.sectionAbout[state.activeAboutSection] = aboutTextarea.value;
         }
-        state.siteDirty = true;
+        setSiteDirty(true);
         renderSectionAboutPreview();
       });
     }
 
     // Notes events
-    $('btn-new-note').addEventListener('click', () => {
-      selectNote(-1);
-      $('note-title').focus();
+    $('note-search').addEventListener('input', () => renderNoteList());
+    $('btn-new-note').addEventListener('click', async () => {
+      await selectNote(-1);
+      if (state.currentNoteIndex === -1) $('note-title').focus();
     });
     $('note-form').addEventListener('submit', saveCurrentNote);
     $('btn-delete-note').addEventListener('click', deleteCurrentNote);
-    document.querySelectorAll('input[name="noteType"]').forEach((r) => r.addEventListener('change', renderNoteLivePreview));
+    document.querySelectorAll('input[name="noteType"]').forEach((r) => r.addEventListener('change', () => {
+      setNoteDirty(true);
+      renderNoteLivePreview();
+    }));
     ['note-title', 'note-date', 'note-body', 'note-url', 'note-source'].forEach((id) =>
-      $(id).addEventListener('input', renderNoteLivePreview)
+      $(id).addEventListener('input', () => {
+        setNoteDirty(true);
+        renderNoteLivePreview();
+      })
     );
-    $('note-home').addEventListener('change', renderNoteLivePreview);
+    $('note-home').addEventListener('change', () => {
+      setNoteDirty(true);
+      renderNoteLivePreview();
+    });
     $('note-image').addEventListener('input', () => {
+      setNoteDirty(true);
       updateNoteImageThumb();
       renderNoteLivePreview();
     });
     $('btn-note-clear-img').addEventListener('click', () => {
       $('note-image').value = '';
+      setNoteDirty(true);
       updateNoteImageThumb();
       renderNoteLivePreview();
     });
@@ -1900,6 +1965,7 @@
       try {
         const uploadedPath = await uploadImageFile(file);
         $('note-image').value = uploadedPath;
+        setNoteDirty(true);
         updateNoteImageThumb();
         renderNoteLivePreview();
         showToast(`Uploaded ${uploadedPath}`, 'success');
@@ -1911,7 +1977,7 @@
     // Profile & Bio events
     $('site-form').addEventListener('submit', saveSiteConfig);
     $('site-form').addEventListener('input', () => {
-      state.siteDirty = true;
+      setSiteDirty(true);
     });
     $('site-avatar').addEventListener('input', updateAvatarPreview);
     $('btn-avatar-upload').addEventListener('click', () => $('avatar-image-file').click());
@@ -1930,12 +1996,12 @@
     });
     $('btn-add-bio').addEventListener('click', () => {
       state.site.bio.push('');
-      state.siteDirty = true;
+      setSiteDirty(true);
       renderBioRows();
     });
     $('btn-add-bio-image').addEventListener('click', () => {
       state.site.bioImages.push({ src: '', alt: '', caption: '' });
-      state.siteDirty = true;
+      setSiteDirty(true);
       renderBioImageRows();
     });
     $('btn-bio-upload-img').addEventListener('click', () => $('bio-image-file').click());
@@ -1955,7 +2021,7 @@
     });
     $('btn-add-social').addEventListener('click', () => {
       state.site.socials.push({ label: '', url: '' });
-      state.siteDirty = true;
+      setSiteDirty(true);
       renderSocialRows();
     });
 
@@ -1981,7 +2047,7 @@
     });
 
     window.addEventListener('beforeunload', (e) => {
-      if (collections.reading.dirty || collections.essay.dirty || collections.project.dirty || state.siteDirty) {
+      if (collections.reading.dirty || collections.essay.dirty || collections.project.dirty || state.noteDirty || state.siteDirty) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -2009,7 +2075,10 @@
       includeLink: false,
       emptyPreviewHtml:
         '<p style="color: var(--text-faint);">Start writing in Markdown on the left. Any <code>## Heading</code> automatically aligns in the left side-margin rail.</p>',
-      onCatalogChanged: () => collections.project.renderPreview(),
+      onCatalogChanged: () => {
+        collections.reading.renderPreview();
+        collections.project.renderPreview();
+      },
     });
     collections.project = createCollectionController({
       prefix: 'project',
@@ -2018,7 +2087,10 @@
       includeLink: true,
       emptyPreviewHtml:
         '<p style="color: var(--text-faint);">Write your project write-up on the left. Any <code>## Heading</code> aligns in the left side-margin rail, and <code>[[Wikilinks]]</code> resolve across both essays and projects.</p>',
-      onCatalogChanged: () => collections.essay.renderPreview(),
+      onCatalogChanged: () => {
+        collections.reading.renderPreview();
+        collections.essay.renderPreview();
+      },
     });
 
     validationHelper = setupAccessibleValidation();

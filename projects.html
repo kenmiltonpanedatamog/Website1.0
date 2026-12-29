@@ -35,16 +35,27 @@
     <!-- All Projects -->
     <div class="split-grid__aside section-aside">
       <h2 class="section-heading">Projects</h2>
-      <p id="projects-count" class="section-meta">Loading…</p>
+      <p id="projects-count" class="section-meta" aria-live="polite">Loading…</p>
       <details id="projects-about" class="meta-details" hidden>
         <summary class="meta-details__summary">About</summary>
         <div id="projects-about-body" class="about-details__body"></div>
       </details>
     </div>
 
-    <ul id="projects-list" class="leader-list" aria-label="All projects">
-      <li class="status-box">Loading projects…</li>
-    </ul>
+    <section aria-label="Projects list">
+      <div class="note-controls">
+        <search>
+          <div class="note-search-row">
+            <label for="projects-search" class="visually-hidden">Search projects</label>
+            <input id="projects-search" class="note-search-input" type="search" placeholder="Search projects by title, summary, or date…" autocomplete="off" spellcheck="false">
+          </div>
+        </search>
+      </div>
+
+      <ul id="projects-list" class="leader-list" aria-label="All projects">
+        <li class="status-box">Loading projects…</li>
+      </ul>
+    </section>
   </main>
 
   <footer class="site-footer">

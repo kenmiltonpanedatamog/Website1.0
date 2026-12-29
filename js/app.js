@@ -138,7 +138,7 @@
         const filtered = query
           ? items.filter((item) => {
               const sourcesText = Array.isArray(item.sources) ? item.sources.join(' ') : '';
-              const hay = `${item.title || ''} ${item.summary || ''} ${item.readingPeriod || ''} ${sourcesText} ${item.date || ''} ${formatDate(item.date)}`.toLowerCase();
+              const hay = `${item.title || ''} ${item.summary || ''} ${item.link || ''} ${item.readingPeriod || ''} ${sourcesText} ${item.date || ''} ${formatDate(item.date)}`.toLowerCase();
               return hay.includes(query);
             })
           : items;
