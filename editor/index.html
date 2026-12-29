@@ -52,6 +52,23 @@
           <button
             type="button"
             class="rail-tab"
+            id="tab-btn-reading-reflections"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-reading-reflections"
+            data-tab="reading-reflections"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+            </svg>
+            <span class="rail-tab__label">Reading Reflections</span>
+            <span id="count-reading-reflections" class="rail-badge">0</span>
+          </button>
+
+          <button
+            type="button"
+            class="rail-tab"
             id="tab-btn-essays"
             role="tab"
             aria-selected="true"
@@ -146,6 +163,182 @@
       </nav>
 
       <main class="workspace">
+        <!-- ============================================================
+             TAB 0: READING REFLECTIONS
+             ============================================================ -->
+        <section
+          id="panel-reading-reflections"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-btn-reading-reflections"
+          hidden
+        >
+          <div class="master-detail">
+            <!-- Left Reading Reflections List -->
+            <aside class="list-pane" aria-label="Reading reflections list">
+              <div class="list-pane__head">
+                <h2 class="pane-title">Reading Reflections</h2>
+                <button id="btn-new-reading" type="button" class="btn btn--primary btn--sm">+ New</button>
+              </div>
+              <search class="list-pane__search">
+                <label for="reading-search" class="visually-hidden">Filter reading reflections</label>
+                <input
+                  type="search"
+                  id="reading-search"
+                  name="readingSearch"
+                  class="input input--sm"
+                  placeholder="Search title or slug…"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                >
+              </search>
+              <ul id="reading-list" class="item-list" aria-label="Saved reading reflections"></ul>
+            </aside>
+
+            <!-- Right Reading Reflection Editor -->
+            <div class="editor-pane">
+              <form id="reading-form" class="essay-form" aria-labelledby="reading-form-heading" novalidate>
+                <div class="editor-pane__bar">
+                  <div class="editor-pane__bar-left">
+                    <h2 id="reading-form-heading" class="pane-title">New Reading Reflection</h2>
+                    <span id="reading-slug-badge" class="mono-pill" title="Reading reflection filename slug">unsaved</span>
+                    <span id="reading-dirty-badge" class="dirty-badge" hidden>Unsaved changes</span>
+                  </div>
+                  <div class="editor-pane__bar-right">
+                    <span id="reading-word-count" class="meta-chip">0 words</span>
+                    <button id="btn-delete-reading" type="button" class="btn btn--danger btn--sm" hidden>Delete</button>
+                    <button id="btn-save-reading" type="submit" class="btn btn--primary btn--sm">Save Reflection</button>
+                  </div>
+                </div>
+
+                <!-- Read-only GitHub Last-Edited Metadata Strip -->
+                <div class="git-meta-strip" aria-label="GitHub commit history metadata">
+                  <span class="git-meta-strip__label">Last Edited (GitHub):</span>
+                  <span id="reading-last-edited" class="git-meta-strip__value">Not yet committed</span>
+                  <span id="reading-last-commit" class="mono-pill" hidden></span>
+                </div>
+
+                <div id="reading-error-banner" class="form-alert form-alert--error" role="alert" hidden></div>
+
+                <!-- Metadata Grid -->
+                <div class="meta-grid">
+                  <div class="field field--span-3">
+                    <label for="reading-title">Title <span class="req-star" aria-hidden="true">*</span></label>
+                    <input
+                      type="text"
+                      id="reading-title"
+                      name="readingTitle"
+                      class="input"
+                      required
+                      placeholder="e.g., Notes on Designing Data-Intensive Applications"
+                      data-error="reading-title-error"
+                    >
+                    <div id="reading-title-error" class="error-msg">
+                      <span role="img" aria-label="Error">!</span> Please enter a title.
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label for="reading-date">Date <span class="req-star" aria-hidden="true">*</span></label>
+                    <input
+                      type="date"
+                      id="reading-date"
+                      name="readingDate"
+                      class="input"
+                      required
+                      data-error="reading-date-error"
+                    >
+                    <div id="reading-date-error" class="error-msg">
+                      <span role="img" aria-label="Error">!</span> Please choose a valid YYYY-MM-DD date.
+                    </div>
+                  </div>
+
+                  <div class="field field--span-4">
+                    <label for="reading-summary">Summary</label>
+                    <input
+                      type="text"
+                      id="reading-summary"
+                      name="readingSummary"
+                      class="input"
+                      placeholder="Optional short description (auto-derived from first paragraph if empty)"
+                    >
+                  </div>
+
+                  <div class="field field--span-4 field--inline-meta">
+                    <div class="checkbox-row">
+                      <input type="checkbox" id="reading-draft" name="readingDraft">
+                      <label for="reading-draft">Save as draft (excluded from published <code>reading-reflections/index.json</code>)</label>
+                    </div>
+                    <div class="slug-inline">
+                      <label for="reading-custom-slug" class="slug-inline__label">Slug:</label>
+                      <input
+                        type="text"
+                        id="reading-custom-slug"
+                        name="readingSlug"
+                        class="input input--xs mono-input"
+                        placeholder="auto: YYYY-MM-DD-title"
+                        autocorrect="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                      >
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Markdown Toolbar + View Switcher -->
+                <div class="md-toolbar-row">
+                  <div class="md-toolbar" role="toolbar" aria-label="Reading reflection Markdown formatting">
+                    <button type="button" class="tool-btn" data-md-target="reading" data-md-action="h2" title="Insert Tercek side-margin H2 heading">H2 Side</button>
+                    <button type="button" class="tool-btn" data-md-target="reading" data-md-action="bold" title="Bold (**text**)"><strong>B</strong></button>
+                    <button type="button" class="tool-btn" data-md-target="reading" data-md-action="italic" title="Italic (*text*)"><em>I</em></button>
+                    <button type="button" class="tool-btn" data-md-target="reading" data-md-action="code" title="Inline or fenced code">&lt;/&gt;</button>
+                    <button type="button" class="tool-btn" data-md-target="reading" data-md-action="callout" title="Insert Obsidian Callout">Callout</button>
+                    <button type="button" class="tool-btn" data-md-target="reading" data-md-action="wikilink" title="Insert [[Wikilink]]">[[Link]]</button>
+                    <button type="button" class="tool-btn" data-md-target="reading" data-md-action="footnote" title="Insert Footnote">[^1]</button>
+                    <button type="button" class="tool-btn tool-btn--accent" id="btn-reading-upload-img" title="Upload image to assets/uploads/">Upload Image</button>
+                    <input
+                      type="file"
+                      id="reading-image-file"
+                      class="visually-hidden"
+                      accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+                    >
+                  </div>
+
+                  <div class="view-switcher" role="group" aria-label="Reading reflection editor view mode">
+                    <button type="button" class="seg-btn" data-view-target="reading" data-view-mode="split" aria-pressed="true">Split</button>
+                    <button type="button" class="seg-btn" data-view-target="reading" data-view-mode="write" aria-pressed="false">Write</button>
+                    <button type="button" class="seg-btn" data-view-target="reading" data-view-mode="preview" aria-pressed="false">Preview</button>
+                  </div>
+                </div>
+
+                <!-- Split Write | Live Preview Area -->
+                <div id="reading-workbench" class="essay-workbench" data-mode="split">
+                  <div class="workbench-write">
+                    <label for="reading-body" class="visually-hidden">Reading reflection Markdown body</label>
+                    <textarea
+                      id="reading-body"
+                      name="readingBody"
+                      class="md-textarea"
+                      placeholder="Write your reading reflection in Obsidian-flavored Markdown…&#10;&#10;## Key Ideas&#10;&#10;Use ## headings to place section titles in the left margin rail."
+                      spellcheck="true"
+                    ></textarea>
+                  </div>
+
+                  <div class="workbench-preview" aria-label="Live Reading Reflection Split-Grid Preview">
+                    <div class="preview-header-bar">
+                      <span>Live Preview · Obsidian Dark + Split Grid</span>
+                    </div>
+                    <div class="preview-scroll">
+                      <article id="reading-preview-grid" class="split-grid essay-grid preview-essay-grid"></article>
+                    </div>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
         <!-- ============================================================
              TAB 1: ESSAYS
              ============================================================ -->

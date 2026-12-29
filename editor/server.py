@@ -33,7 +33,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import build_essays_index as indexer  # noqa: E402
 
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$")
-COLLECTION_ROUTE_RE = re.compile(r"^/api/(essays|projects)(?:/(.*))?$")
+COLLECTION_ROUTE_RE = re.compile(r"^/api/(reading-reflections|essays|projects)(?:/(.*))?$")
 DATA_URL_RE = re.compile(
     r"^data:([a-zA-Z0-9.+/-]+)(?:;[a-zA-Z0-9=._-]+)*;base64,([A-Za-z0-9+/=\s]+)$"
 )
@@ -320,6 +320,7 @@ def validate_site_payload(payload: Any) -> dict[str, Any]:
             "owner": str(raw_gh.get("owner") or "kenmiltonpanedatamog").strip(),
             "repo": str(raw_gh.get("repo") or "Website1.0").strip(),
             "branch": str(raw_gh.get("branch") or "main").strip(),
+            "readingReflectionsPath": str(raw_gh.get("readingReflectionsPath") or "reading-reflections").strip(),
             "essaysPath": str(raw_gh.get("essaysPath") or "essays").strip(),
             "projectsPath": str(raw_gh.get("projectsPath") or "projects").strip(),
         },
@@ -498,7 +499,7 @@ def handle_github_publish(payload: Any) -> dict[str, Any]:
         if idx1["stdout"]:
             logs.append(idx1["stdout"])
         if not idx1["ok"]:
-            err_text = idx1["stderr"] or "Failed to build essays/index.json & projects/index.json"
+            err_text = idx1["stderr"] or "Failed to build reading-reflections/index.json, essays/index.json & projects/index.json"
             logs.append(err_text)
             raise ApiError(
                 HTTPStatus.BAD_REQUEST,
@@ -532,14 +533,14 @@ def handle_github_publish(payload: Any) -> dict[str, Any]:
             idx2 = indexer.build_all_indexes()
             if idx2["ok"]:
                 rc_idx_diff, _, _ = run_cmd(
-                    ["git", "diff", "--quiet", "--", "essays/index.json", "projects/index.json"],
+                    ["git", "diff", "--quiet", "--", "reading-reflections/index.json", "essays/index.json", "projects/index.json"],
                     timeout=5,
                 )
                 if rc_idx_diff != 0:
-                    run_cmd(["git", "add", "essays/index.json", "projects/index.json"], timeout=10)
+                    run_cmd(["git", "add", "reading-reflections/index.json", "essays/index.json", "projects/index.json"], timeout=10)
                     rc_am, out_am, err_am = run_cmd(["git", "commit", "--amend", "--no-edit"], timeout=20)
                     logs.append(
-                        "Refreshed essays/index.json and projects/index.json with new commit timestamps."
+                        "Refreshed reading-reflections/index.json, essays/index.json and projects/index.json with new commit timestamps."
                         if rc_am == 0
                         else (err_am.strip() or out_am.strip())
                     )

@@ -42,6 +42,7 @@
 
   function getAllWikiTargets() {
     return [
+      ...(collections.reading ? collections.reading.items.map((r) => ({ ...r, _kind: 'reading-reflection' })) : []),
       ...(collections.essay ? collections.essay.items.map((e) => ({ ...e, _kind: 'essay' })) : []),
       ...(collections.project ? collections.project.items.map((p) => ({ ...p, _kind: 'project' })) : []),
     ];
@@ -1514,6 +1515,7 @@
       handlePublishDeploy();
     });
 
+    collections.reading.wireEvents();
     collections.essay.wireEvents();
     collections.project.wireEvents();
 
@@ -1642,7 +1644,8 @@
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (state.activeTab === 'essays') collections.essay.save();
+        if (state.activeTab === 'reading-reflections') collections.reading.save();
+        else if (state.activeTab === 'essays') collections.essay.save();
         else if (state.activeTab === 'projects') collections.project.save();
         else if (state.activeTab === 'pinboard') saveCurrentPin();
         else if (state.activeTab === 'profile') saveSiteConfig();
@@ -1650,7 +1653,7 @@
     });
 
     window.addEventListener('beforeunload', (e) => {
-      if (collections.essay.dirty || collections.project.dirty || state.siteDirty) {
+      if (collections.reading.dirty || collections.essay.dirty || collections.project.dirty || state.siteDirty) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -1658,6 +1661,18 @@
   }
 
   async function init() {
+    collections.reading = createCollectionController({
+      prefix: 'reading',
+      plural: 'reading-reflections',
+      label: 'Reading Reflection',
+      includeLink: false,
+      emptyPreviewHtml:
+        '<p style="color: var(--text-faint);">Start writing your reading reflection on the left. Any <code>## Heading</code> automatically aligns in the left side-margin rail.</p>',
+      onCatalogChanged: () => {
+        collections.essay.renderPreview();
+        collections.project.renderPreview();
+      },
+    });
     collections.essay = createCollectionController({
       prefix: 'essay',
       plural: 'essays',
@@ -1684,7 +1699,8 @@
     try {
       const health = await apiRequest('/api/health');
       if (!health.ok) throw new Error('Studio backend health check failed.');
-      await Promise.all([collections.essay.load(), collections.project.load(), loadPins(), loadSiteConfig()]);
+      await Promise.all([collections.reading.load(), collections.essay.load(), collections.project.load(), loadPins(), loadSiteConfig()]);
+      collections.reading.renderPreview();
       collections.essay.renderPreview();
       collections.project.renderPreview();
       await refreshGitHubStatus({ silent: true });
