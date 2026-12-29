@@ -381,7 +381,7 @@
         const id = slugifyHeading(text);
         if (level === 1 && opts.skipFirstH1) continue;
         // Tercek signature: H2 automatically lands in left side-margin column!
-        if (level === 2) {
+        if (level === 2 && !opts.plainHeadings) {
           htmlParts.push(`<h2 class="split-grid__aside" id="${escapeHtml(id)}">${renderInline(text, ctx)}</h2>`);
         } else {
           const tag = level === 1 ? 'h2' : `h${level}`;

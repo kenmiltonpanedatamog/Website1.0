@@ -6,16 +6,19 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const { el, formatDateDot, formatTimestamp, formatDisplayUrl, enableDialogLightDismiss, renderBioContent, createPinCardElement, LINK_ICON_SVG, ALLOWED_PIN_TYPES } = window.SiteApp;
+  const { el, formatDate, formatTimestamp, formatDisplayUrl, pluralize, orderItems, enableDialogLightDismiss, renderBioContent, createNoteCardElement, LINK_ICON_SVG, ALLOWED_NOTE_TYPES } = window.SiteApp;
   const { escapeHtml: esc, sanitizeUrl } = window.ObsidianMarkdown;
 
   /* ========================================================================
      State
      ======================================================================== */
   const state = {
-    activeTab: 'essays',
-    pins: [],
-    currentPinIndex: -1,
+    activeTab: 'projects',
+    projectListView: 'all',
+    projectOrder: { pinned: [], all: [] },
+    activeAboutSection: 'projects',
+    notes: [],
+    currentNoteIndex: -1,
     site: null,
     siteDirty: false,
     githubStatus: null,
@@ -42,7 +45,7 @@
 
   function getAllWikiTargets() {
     return [
-      ...(collections.reading ? collections.reading.items.map((r) => ({ ...r, _kind: 'reading-reflection' })) : []),
+      ...(collections.reading ? collections.reading.items.map((r) => ({ ...r, _kind: 'reading' })) : []),
       ...(collections.essay ? collections.essay.items.map((e) => ({ ...e, _kind: 'essay' })) : []),
       ...(collections.project ? collections.project.items.map((p) => ({ ...p, _kind: 'project' })) : []),
     ];
@@ -318,6 +321,18 @@
         const t = selected || 'italic text';
         return [`*${t}*`, 1, t.length];
       },
+      highlight: () => {
+        const t = selected || 'highlight';
+        return [`==${t}==`, 2, t.length];
+      },
+      link: () => {
+        const t = selected || 'link text';
+        return [`[${t}](https://)`, t.length + 3, 8];
+      },
+      quote: () => {
+        const t = selected || 'Quote text';
+        return [`${needsLeadBreak}> ${t}\n\n`, needsLeadBreak.length + 2, t.length];
+      },
       code: () =>
         selected.includes('\n')
           ? [`\n\`\`\`js\n${selected}\n\`\`\`\n`, 7, selected.length]
@@ -328,7 +343,7 @@
         10,
       ],
       wikilink: () => {
-        const t = selected || '2026-12-25-abstraction|Abstraction';
+        const t = selected || 'Title|Display Text';
         return [`[[${t}]]`, 2, t.length];
       },
     };
@@ -342,6 +357,52 @@
     onChanged();
   }
 
+  function mountObsidianToolbar(container, textarea, options) {
+    if (!container || !textarea) return;
+    const opts = options || {};
+    const onChanged = typeof opts.onChanged === 'function' ? opts.onChanged : () => {};
+    const actions = [
+      ...(opts.allowSideH2 ? [{ action: 'h2', label: 'H2', title: 'Insert side-margin H2 heading' }] : []),
+      { action: 'bold', label: 'B', title: 'Bold (**text**)', strong: true },
+      { action: 'italic', label: 'I', title: 'Italic (*text*)', em: true },
+      { action: 'highlight', label: '==', title: 'Highlight (==text==)' },
+      { action: 'link', label: 'Link', title: 'Insert Markdown link [text](url)' },
+      { action: 'wikilink', label: '[[Wiki]]', title: 'Insert Obsidian [[Wikilink]]' },
+      { action: 'quote', label: 'Quote', title: 'Insert blockquote (> )' },
+      { action: 'callout', label: 'Callout', title: 'Insert Obsidian callout' },
+      { action: 'code', label: '</>', title: 'Inline or fenced code' },
+      { action: 'footnote', label: '[^1]', title: 'Insert footnote' },
+    ];
+    const buttons = actions.map((item) => {
+      const content = item.strong ? el('strong', null, item.label) : item.em ? el('em', null, item.label) : item.label;
+      return el(
+        'button',
+        {
+          type: 'button',
+          class: 'tool-btn',
+          title: item.title,
+          onclick: () => insertMarkdownSnippet(textarea, item.action, onChanged),
+        },
+        content
+      );
+    });
+    if (opts.uploadInput) {
+      buttons.push(
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'tool-btn tool-btn--accent',
+            title: 'Upload image to assets/uploads/',
+            onclick: () => opts.uploadInput.click(),
+          },
+          'Image'
+        )
+      );
+    }
+    container.replaceChildren(...buttons);
+  }
+
   function wirePreviewDom(grid) {
     grid.querySelectorAll('img').forEach((img) => {
       const rawSrc = img.getAttribute('src') || '';
@@ -353,9 +414,10 @@
       a.addEventListener('click', (ev) => {
         ev.preventDefault();
         const href = a.getAttribute('href') || '';
-        const match = href.match(/^#wiki-(essay|project):(.+)$/);
+        const match = href.match(/^#wiki-(reading|essay|project):(.+)$/);
         if (match && collections[match[1]]) {
-          switchTab(match[1] === 'project' ? 'projects' : 'essays');
+          const tabMap = { reading: 'readings', essay: 'essays', project: 'projects' };
+          switchTab(tabMap[match[1]] || 'essays');
           collections[match[1]].open(decodeURIComponent(match[2]));
         }
       });
@@ -389,51 +451,109 @@
         const query = ($(`${p}-search`).value || '').trim().toLowerCase();
         $(`count-${plural}`).textContent = String(ctrl.items.length);
 
-        const filtered = ctrl.items.filter((item) => {
+        const isProjectPane = p === 'project';
+        const view = isProjectPane ? state.projectListView : 'all';
+        let ordered = ctrl.items.slice();
+        if (isProjectPane) {
+          if (view === 'pinned') {
+            ordered = orderItems(ordered.filter((item) => Boolean(item.pinned)), state.projectOrder.pinned, 'slug');
+          } else {
+            ordered = orderItems(ordered, state.projectOrder.all, 'slug');
+          }
+        }
+
+        const filtered = ordered.filter((item) => {
           if (!query) return true;
-          return `${item.title} ${item.slug} ${item.date} ${item.link || ''}`.toLowerCase().includes(query);
+          return `${item.title} ${item.slug} ${item.date} ${formatDate(item.date)} ${item.link || ''}`.toLowerCase().includes(query);
         });
 
         if (filtered.length === 0) {
-          const empty = el(
-            'li',
-            { class: 'empty-hint' },
-            query ? `No ${plural} match your search.` : `No ${plural} yet. Click "+ New ${label}".`
-          );
+          const emptyMsg = query
+            ? `No ${plural} match your search.`
+            : isProjectPane && view === 'pinned'
+            ? 'No projects are pinned to the homepage yet.'
+            : `No ${plural} yet. Click "+ New ${label}".`;
+          const empty = el('li', { class: 'empty-hint' }, emptyMsg);
           empty.style.padding = '0.75rem';
           list.replaceChildren(empty);
           return;
         }
 
+        const canReorder = isProjectPane && !query;
         list.replaceChildren(
-          ...filtered.map((item) =>
-            el(
+          ...filtered.map((item, idx) => {
+            const btn = el(
+              'button',
+              { type: 'button', class: 'list-item__btn', onclick: () => ctrl.open(item.slug) },
+              el(
+                'div',
+                { class: 'list-item__top' },
+                el('span', { class: 'list-item__title' }, item.title || item.slug),
+                el(
+                  'div',
+                  { style: 'display:inline-flex;gap:0.25rem;flex-shrink:0;' },
+                  item.pinned ? el('span', { class: 'mini-badge mini-badge--ok' }, 'Pinned') : null,
+                  item.draft ? el('span', { class: 'mini-badge mini-badge--warn' }, 'Draft') : null
+                )
+              ),
+              el(
+                'div',
+                { class: 'list-item__meta' },
+                el('span', null, item.date ? formatDate(item.date) : 'No date'),
+                el(
+                  'span',
+                  null,
+                  item.lastEditedSource === 'git' ? `git · ${formatTimestamp(item.lastEdited)}` : 'local edit'
+                )
+              )
+            );
+            if (!canReorder) {
+              return el(
+                'li',
+                { class: `list-item${item.slug === ctrl.currentSlug ? ' list-item--active' : ''}` },
+                btn
+              );
+            }
+            return el(
               'li',
               { class: `list-item${item.slug === ctrl.currentSlug ? ' list-item--active' : ''}` },
               el(
-                'button',
-                { type: 'button', class: 'list-item__btn', onclick: () => ctrl.open(item.slug) },
+                'div',
+                { class: 'list-item__row' },
+                btn,
                 el(
                   'div',
-                  { class: 'list-item__top' },
-                  el('span', { class: 'list-item__title' }, item.title || item.slug),
-                  item.draft ? el('span', { class: 'mini-badge mini-badge--warn' }, 'Draft') : null
-                ),
-                el(
-                  'div',
-                  { class: 'list-item__meta' },
-                  el('span', null, item.date || 'no date'),
+                  { class: 'list-item__reorder' },
                   el(
-                    'span',
-                    null,
-                    item.lastEditedSource === 'git' ? `git · ${formatTimestamp(item.lastEdited)}` : 'local edit'
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'reorder-btn',
+                      title: 'Move up',
+                      disabled: idx === 0,
+                      onclick: () => reorderProject(view, idx, idx - 1),
+                    },
+                    '↑'
+                  ),
+                  el(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'reorder-btn',
+                      title: 'Move down',
+                      disabled: idx === filtered.length - 1,
+                      onclick: () => reorderProject(view, idx, idx + 1),
+                    },
+                    '↓'
                   )
                 )
               )
-            )
-          )
+            );
+          })
         );
       },
+
+      lastEditedText: 'Not yet committed',
 
       populateForm(item) {
         showBannerError(`${p}-error-banner`, '');
@@ -445,17 +565,18 @@
           $(`${p}-slug-badge`).textContent = 'new file';
           $(`${p}-title`).value = '';
           $(`${p}-date`).value = todayIso();
-          if (cfg.includeLink) $(`${p}-link`).value = '';
+          if (cfg.includeLink) {
+            $(`${p}-link`).value = '';
+            $(`${p}-pinned`).checked = false;
+            $(`${p}-summary`).value = '';
+          }
           if (cfg.includeReadingMeta) {
             $(`${p}-period`).value = '';
             $(`${p}-sources`).value = '';
           }
-          $(`${p}-summary`).value = '';
           $(`${p}-draft`).checked = false;
-          $(`${p}-custom-slug`).value = '';
           $(`${p}-body`).value = '';
-          $(`${p}-last-edited`).textContent = 'Not yet saved or committed to GitHub';
-          $(`${p}-last-commit`).hidden = true;
+          ctrl.lastEditedText = 'Not yet saved or committed to GitHub';
           $(`btn-delete-${p}`).hidden = true;
         } else {
           ctrl.currentSlug = item.slug;
@@ -463,28 +584,25 @@
           $(`${p}-slug-badge`).textContent = `${item.slug}.md`;
           $(`${p}-title`).value = item.title || '';
           $(`${p}-date`).value = item.date || '';
-          if (cfg.includeLink) $(`${p}-link`).value = item.link || '';
+          if (cfg.includeLink) {
+            $(`${p}-link`).value = item.link || '';
+            $(`${p}-pinned`).checked = Boolean(item.pinned);
+            $(`${p}-summary`).value = item.summary || '';
+          }
           if (cfg.includeReadingMeta) {
             $(`${p}-period`).value = item.readingPeriod || '';
             $(`${p}-sources`).value = Array.isArray(item.sources) ? item.sources.join('\n') : (item.sources || '');
           }
-          $(`${p}-summary`).value = item.summary || '';
           $(`${p}-draft`).checked = Boolean(item.draft);
-          $(`${p}-custom-slug`).value = item.slug || '';
           $(`${p}-body`).value = item.body || '';
           $(`btn-delete-${p}`).hidden = false;
 
-          const commitPill = $(`${p}-last-commit`);
           if (item.lastEditedSource === 'git' && item.lastEdited) {
-            $(`${p}-last-edited`).textContent = `${formatTimestamp(item.lastEdited)} (Git commit)`;
-            commitPill.textContent = item.lastCommit || '';
-            commitPill.hidden = !item.lastCommit;
+            ctrl.lastEditedText = `${formatTimestamp(item.lastEdited)}${item.lastCommit ? ` (${item.lastCommit})` : ''}`;
           } else if (item.lastEdited) {
-            $(`${p}-last-edited`).textContent = `${formatTimestamp(item.lastEdited)} (local file — commit to sync GitHub timestamp)`;
-            commitPill.hidden = true;
+            ctrl.lastEditedText = `${formatTimestamp(item.lastEdited)} (local edit)`;
           } else {
-            $(`${p}-last-edited`).textContent = 'Not yet committed';
-            commitPill.hidden = true;
+            ctrl.lastEditedText = 'Not yet committed';
           }
         }
 
@@ -533,14 +651,14 @@
         const rendered = window.ObsidianMarkdown.render(body, {
           essays: getAllWikiTargets(),
           resolveWikiHref: (match) =>
-            `#wiki-${match._kind === 'project' ? 'project' : 'essay'}:${encodeURIComponent(match.slug)}`,
+            `#wiki-${match._kind === 'project' ? 'project' : match._kind === 'reading' ? 'reading' : 'essay'}:${encodeURIComponent(match.slug)}`,
         });
 
         const words = rendered.wordCount || 0;
         const mins = Math.max(1, Math.round(words / 220));
-        $(`${p}-word-count`).textContent = `${words} word${words === 1 ? '' : 's'} · ${mins} min`;
+        $(`${p}-word-count`).textContent = `${pluralize(words, 'word', 'words')} · ${mins} min`;
 
-        const lastEditedText = $(`${p}-last-edited`).textContent || '—';
+        const lastEditedText = ctrl.lastEditedText || '—';
         let linkGroupHtml = '';
         if (linkVal) {
           const safeUrl = sanitizeUrl(linkVal);
@@ -551,7 +669,7 @@
         }
         let readingGroupsHtml = '';
         if (cfg.includeReadingMeta) {
-          readingGroupsHtml += `<div class="essay-meta__group"><dt>Reading period</dt><dd>${periodVal ? esc(periodVal) : '—'}</dd></div>`;
+          readingGroupsHtml += `<div class="essay-meta__group"><dt>Reading period</dt><dd>${periodVal ? esc(formatDate(periodVal)) : '—'}</dd></div>`;
           const sourcesHtml = sourcesVal.length
             ? sourcesVal
                 .map((src) => {
@@ -563,19 +681,22 @@
                 })
                 .join('')
             : '—';
-          readingGroupsHtml += `<div class="essay-meta__group"><dt>Sources</dt><dd>${sourcesHtml}</dd></div>`;
+          readingGroupsHtml += `<div class="essay-meta__group"><dt>${sourcesVal.length === 1 ? 'Source' : 'Sources'}</dt><dd>${sourcesHtml}</dd></div>`;
         }
 
         const headerHtml =
           `<header class="split-grid__aside essay-header">` +
             `<h1>${esc(title)}</h1>` +
-            `<dl class="essay-meta">` +
-              `<div class="essay-meta__group"><dt>Date</dt><dd>${esc(dateVal ? formatDateDot(dateVal) : 'YYYY-MM-DD')}</dd></div>` +
-              `<div class="essay-meta__group"><dt>Last edited</dt><dd>${esc(lastEditedText)}</dd></div>` +
-              linkGroupHtml +
-              readingGroupsHtml +
-              `<div class="essay-meta__group"><dt>Length</dt><dd>${words} words · ${mins} min read</dd></div>` +
-            `</dl>` +
+            `<details class="meta-details">` +
+              `<summary class="meta-details__summary">Details</summary>` +
+              `<dl class="essay-meta">` +
+                `<div class="essay-meta__group"><dt>Date</dt><dd>${esc(dateVal ? formatDate(dateVal) : '—')}</dd></div>` +
+                `<div class="essay-meta__group"><dt>Last edited</dt><dd>${esc(lastEditedText)}</dd></div>` +
+                linkGroupHtml +
+                readingGroupsHtml +
+                `<div class="essay-meta__group"><dt>Length</dt><dd>${mins} min read · ${pluralize(words, 'word', 'words')}</dd></div>` +
+              `</dl>` +
+            `</details>` +
           `</header>`;
 
         grid.innerHTML = headerHtml + (rendered.html || cfg.emptyPreviewHtml);
@@ -612,15 +733,17 @@
           return;
         }
 
-        const customSlug = $(`${p}-custom-slug`).value.trim();
         const payload = {
           title,
           date: dateStr,
-          summary: $(`${p}-summary`).value.trim(),
+          summary: cfg.includeLink ? $(`${p}-summary`).value.trim() : '',
           draft: $(`${p}-draft`).checked,
           body: $(`${p}-body`).value,
         };
-        if (cfg.includeLink) payload.link = linkVal;
+        if (cfg.includeLink) {
+          payload.link = linkVal;
+          payload.pinned = $(`${p}-pinned`).checked;
+        }
         if (cfg.includeReadingMeta) {
           payload.readingPeriod = ($(`${p}-period`).value || '').trim();
           payload.sources = ($(`${p}-sources`).value || '').split('\n').map((s) => s.trim()).filter(Boolean);
@@ -633,15 +756,14 @@
         try {
           let saved;
           if (!ctrl.currentSlug) {
-            payload.slug = customSlug || undefined;
             saved = await apiRequest(`/api/${plural}`, { method: 'POST', body: payload });
             showToast(`Created ${lower} "${saved.title}" and updated ${plural}/index.json.`, 'success');
           } else {
-            payload.newSlug = customSlug && customSlug !== ctrl.currentSlug ? customSlug : undefined;
             saved = await apiRequest(`/api/${plural}/${encodeURIComponent(ctrl.currentSlug)}`, { method: 'PUT', body: payload });
             showToast(`Saved "${saved.title}" and refreshed ${plural}/index.json.`, 'success');
           }
           await ctrl.load(saved.slug);
+          if (cfg.includeLink) await syncProjectOrder();
           cfg.onCatalogChanged();
           refreshGitHubStatus({ silent: true });
         } catch (err) {
@@ -678,11 +800,9 @@
 
       async load(selectSlug) {
         ctrl.items = await apiRequest(`/api/${plural}`);
-        const targetSlug = selectSlug || ctrl.currentSlug;
+        const targetSlug = selectSlug;
         if (targetSlug && ctrl.items.some((item) => item.slug === targetSlug)) {
           ctrl.populateForm(await apiRequest(`/api/${plural}/${encodeURIComponent(targetSlug)}`));
-        } else if (ctrl.items.length > 0 && !selectSlug) {
-          ctrl.populateForm(await apiRequest(`/api/${plural}/${encodeURIComponent(ctrl.items[0].slug)}`));
         } else {
           ctrl.populateForm(null);
         }
@@ -694,8 +814,8 @@
         $(`${p}-form`).addEventListener('submit', (e) => ctrl.save(e));
         $(`btn-delete-${p}`).addEventListener('click', () => ctrl.remove());
 
-        const fieldIds = [`${p}-title`, `${p}-date`, `${p}-summary`, `${p}-custom-slug`, `${p}-body`];
-        if (cfg.includeLink) fieldIds.push(`${p}-link`);
+        const fieldIds = [`${p}-title`, `${p}-date`, `${p}-body`];
+        if (cfg.includeLink) fieldIds.push(`${p}-link`, `${p}-summary`);
         if (cfg.includeReadingMeta) fieldIds.push(`${p}-period`, `${p}-sources`);
         fieldIds.forEach((id) => {
           $(id).addEventListener('input', () => {
@@ -704,6 +824,9 @@
           });
         });
         $(`${p}-draft`).addEventListener('change', () => ctrl.setDirty(true));
+        if (cfg.includeLink) {
+          $(`${p}-pinned`).addEventListener('change', () => ctrl.setDirty(true));
+        }
 
         const bodyEl = $(`${p}-body`);
         bodyEl.addEventListener('keydown', (e) => {
@@ -715,8 +838,18 @@
           }
         });
 
-        $(`btn-${p}-upload-img`).addEventListener('click', () => $(`${p}-image-file`).click());
-        $(`${p}-image-file`).addEventListener('change', async (e) => {
+        const toolbarEl = document.querySelector(`[data-obsidian-toolbar="${p}"]`);
+        const fileInputEl = $(`${p}-image-file`);
+        mountObsidianToolbar(toolbarEl, bodyEl, {
+          allowSideH2: true,
+          uploadInput: fileInputEl,
+          onChanged: () => {
+            ctrl.setDirty(true);
+            ctrl.renderPreview();
+          },
+        });
+
+        fileInputEl.addEventListener('change', async (e) => {
           const file = e.target.files && e.target.files[0];
           e.target.value = '';
           if (!file) return;
@@ -738,252 +871,328 @@
     return ctrl;
   }
 
-  /* ========================================================================
-     TAB 3: PINBOARD (Strictly note, link, image — No Tags)
-     ======================================================================== */
-  function getSelectedPinType() {
-    const checked = document.querySelector('input[name="pinType"]:checked');
-    const val = checked ? checked.value : 'note';
-    return ALLOWED_PIN_TYPES.has(val) ? val : 'note';
-  }
-
-  function setSelectedPinType(type) {
-    const radio = $(`pin-type-${ALLOWED_PIN_TYPES.has(type) ? type : 'note'}`);
-    if (radio) radio.checked = true;
-  }
-
-  function renderPinList() {
-    const list = $('pin-list');
-    $('count-pins').textContent = String(state.pins.length);
-
-    if (state.pins.length === 0) {
-      const empty = el('li', { class: 'empty-hint' }, 'No pins yet. Click "+ New Pin".');
-      empty.style.padding = '0.75rem';
-      list.replaceChildren(empty);
-      return;
-    }
-
-    list.replaceChildren(
-      ...state.pins.map((pin, idx) => {
-        const safeType = ALLOWED_PIN_TYPES.has(pin.type) ? pin.type : 'note';
-        return el(
-          'li',
-          { class: `list-item${idx === state.currentPinIndex ? ' list-item--active' : ''}` },
-          el(
-            'div',
-            { class: 'list-item__row' },
-            el(
-              'button',
-              { type: 'button', class: 'list-item__btn', onclick: () => selectPin(idx) },
-              el('div', { class: 'list-item__top' }, el('span', { class: 'list-item__title' }, pin.title || pin.id)),
-              el(
-                'div',
-                { class: 'list-item__meta' },
-                el('span', { class: 'mini-badge mini-badge--accent' }, safeType),
-                pin.pinnedHome ? el('span', { class: 'mini-badge mini-badge--ok' }, 'Home') : null,
-                pin.date ? el('span', null, pin.date) : null
-              )
-            ),
-            el(
-              'div',
-              { class: 'list-item__reorder' },
-              el(
-                'button',
-                {
-                  type: 'button',
-                  class: 'reorder-btn',
-                  title: 'Move pin up',
-                  'aria-label': `Move "${pin.title}" up`,
-                  disabled: idx === 0,
-                  onclick: () => reorderPin(idx, idx - 1),
-                },
-                '↑'
-              ),
-              el(
-                'button',
-                {
-                  type: 'button',
-                  class: 'reorder-btn',
-                  title: 'Move pin down',
-                  'aria-label': `Move "${pin.title}" down`,
-                  disabled: idx === state.pins.length - 1,
-                  onclick: () => reorderPin(idx, idx + 1),
-                },
-                '↓'
-              )
-            )
-          )
-        );
-      })
-    );
-  }
-
-  function updatePinImageThumb() {
-    const raw = ($('pin-image').value || '').trim();
-    const wrap = $('pin-image-preview-wrap');
-    const img = $('pin-image-preview');
-    img.src = raw ? resolvePreviewAssetUrl(raw) : '';
-    wrap.hidden = !raw;
-  }
-
-  function renderPinLivePreview() {
-    const host = $('pin-live-preview');
-    if (!host) return;
-    const rawImg = $('pin-image').value.trim();
-    host.replaceChildren(
-      createPinCardElement({
-        id: 'preview',
-        type: getSelectedPinType(),
-        title: $('pin-title').value.trim() || 'Pin Title',
-        body: $('pin-body').value.trim(),
-        url: $('pin-url').value.trim(),
-        source: $('pin-source').value.trim(),
-        image: rawImg ? resolvePreviewAssetUrl(rawImg) : '',
-        pinnedHome: $('pin-home').checked,
-        date: $('pin-date').value.trim(),
-      })
-    );
-  }
-
-  function selectPin(index) {
-    showBannerError('pin-error-banner', '');
-    if (validationHelper) validationHelper.clearFormErrors($('pin-form'));
-
-    if (index < 0 || index >= state.pins.length) {
-      state.currentPinIndex = -1;
-      $('pin-form-heading').textContent = 'New Pin';
-      $('pin-id-badge').textContent = 'new';
-      setSelectedPinType('note');
-      $('pin-title').value = '';
-      $('pin-date').value = todayIso();
-      $('pin-body').value = '';
-      $('pin-url').value = '';
-      $('pin-source').value = '';
-      $('pin-image').value = '';
-      $('pin-home').checked = true;
-      $('btn-delete-pin').hidden = true;
-    } else {
-      const pin = state.pins[index];
-      state.currentPinIndex = index;
-      $('pin-form-heading').textContent = 'Edit Pin';
-      $('pin-id-badge').textContent = pin.id || `pin-${index + 1}`;
-      setSelectedPinType(pin.type || 'note');
-      $('pin-title').value = pin.title || '';
-      $('pin-date').value = pin.date || '';
-      $('pin-body').value = pin.body || '';
-      $('pin-url').value = pin.url || '';
-      $('pin-source').value = pin.source || '';
-      $('pin-image').value = pin.image || '';
-      $('pin-home').checked = Boolean(pin.pinnedHome);
-      $('btn-delete-pin').hidden = false;
-    }
-
-    updatePinImageThumb();
-    renderPinList();
-    renderPinLivePreview();
-  }
-
-  async function persistPins(nextPins, nextSelectedIndex, toastMsg) {
-    state.pins = await apiRequest('/api/pins', { method: 'PUT', body: nextPins });
-    selectPin(Math.min(nextSelectedIndex, state.pins.length - 1));
-    if (toastMsg) showToast(toastMsg, 'success');
-    refreshGitHubStatus({ silent: true });
-  }
-
-  async function reorderPin(fromIdx, toIdx) {
-    if (toIdx < 0 || toIdx >= state.pins.length) return;
-    const copy = state.pins.slice();
-    const [moved] = copy.splice(fromIdx, 1);
-    copy.splice(toIdx, 0, moved);
-    const nextActive =
-      state.currentPinIndex === fromIdx ? toIdx : state.currentPinIndex === toIdx ? fromIdx : state.currentPinIndex;
+  async function syncProjectOrder() {
+    const items = collections.project ? collections.project.items : [];
+    const allSlugs = items.map((p) => p.slug);
+    const pinnedSlugs = items.filter((p) => Boolean(p.pinned)).map((p) => p.slug);
+    const nextAll = orderItems(
+      allSlugs.map((slug) => ({ slug })),
+      state.projectOrder.all,
+      'slug'
+    ).map((x) => x.slug);
+    const nextPinned = orderItems(
+      pinnedSlugs.map((slug) => ({ slug })),
+      state.projectOrder.pinned,
+      'slug'
+    ).map((x) => x.slug);
+    state.projectOrder = { pinned: nextPinned, all: nextAll };
+    if (state.site) state.site.projectOrder = state.projectOrder;
     try {
-      await persistPins(copy, nextActive, 'Pin order updated.');
+      await apiRequest('/api/projects/order', { method: 'PUT', body: state.projectOrder });
+    } catch {
+      // Non-fatal
+    }
+    if (collections.project) collections.project.renderList();
+  }
+
+  async function reorderProject(view, fromIdx, toIdx) {
+    const items = collections.project ? collections.project.items : [];
+    const sourceList = view === 'pinned'
+      ? orderItems(items.filter((p) => Boolean(p.pinned)), state.projectOrder.pinned, 'slug')
+      : orderItems(items, state.projectOrder.all, 'slug');
+    if (toIdx < 0 || toIdx >= sourceList.length) return;
+    const slugs = sourceList.map((p) => p.slug);
+    const [moved] = slugs.splice(fromIdx, 1);
+    slugs.splice(toIdx, 0, moved);
+    state.projectOrder = {
+      ...state.projectOrder,
+      [view]: slugs,
+    };
+    if (state.site) state.site.projectOrder = state.projectOrder;
+    try {
+      state.projectOrder = await apiRequest('/api/projects/order', { method: 'PUT', body: state.projectOrder });
+      collections.project.renderList();
+      showToast('Project order updated.', 'success');
+      refreshGitHubStatus({ silent: true });
     } catch (err) {
       showToast(err.message, 'error');
     }
   }
 
-  async function saveCurrentPin(event) {
-    if (event) event.preventDefault();
-    showBannerError('pin-error-banner', '');
+  /* ========================================================================
+     TAB 3: NOTES (Strictly note, link, image — No Tags)
+     ======================================================================== */
+  function getSelectedNoteType() {
+    const checked = document.querySelector('input[name="noteType"]:checked');
+    const val = checked ? checked.value : 'note';
+    return ALLOWED_NOTE_TYPES.has(val) ? val : 'note';
+  }
 
-    const titleInput = $('pin-title');
-    const urlInput = $('pin-url');
+  function setSelectedNoteType(type) {
+    const radio = $(`note-type-${ALLOWED_NOTE_TYPES.has(type) ? type : 'note'}`);
+    if (radio) radio.checked = true;
+  }
+
+  function buildNoteListItem(pin, globalIdx, groupIdx, groupLen, isPinned) {
+    const safeType = ALLOWED_NOTE_TYPES.has(pin.type) ? pin.type : 'note';
+    return el(
+      'li',
+      { class: `list-item${globalIdx === state.currentNoteIndex ? ' list-item--active' : ''}` },
+      el(
+        'div',
+        { class: 'list-item__row' },
+        el(
+          'button',
+          { type: 'button', class: 'list-item__btn', onclick: () => selectNote(globalIdx) },
+          el('div', { class: 'list-item__top' }, el('span', { class: 'list-item__title' }, pin.title || pin.id)),
+          el(
+            'div',
+            { class: 'list-item__meta' },
+            el('span', { class: 'mini-badge mini-badge--accent' }, safeType),
+            pin.date ? el('span', null, formatDate(pin.date)) : null
+          )
+        ),
+        el(
+          'div',
+          { class: 'list-item__reorder' },
+          el(
+            'button',
+            {
+              type: 'button',
+              class: 'reorder-btn',
+              title: 'Move note up',
+              'aria-label': `Move "${pin.title}" up`,
+              disabled: groupIdx === 0,
+              onclick: () => reorderNoteInGroup(isPinned, groupIdx, groupIdx - 1),
+            },
+            '↑'
+          ),
+          el(
+            'button',
+            {
+              type: 'button',
+              class: 'reorder-btn',
+              title: 'Move note down',
+              'aria-label': `Move "${pin.title}" down`,
+              disabled: groupIdx === groupLen - 1,
+              onclick: () => reorderNoteInGroup(isPinned, groupIdx, groupIdx + 1),
+            },
+            '↓'
+          )
+        )
+      )
+    );
+  }
+
+  function renderNoteList() {
+    const list = $('note-list');
+    $('count-notes').textContent = String(state.notes.length);
+
+    if (state.notes.length === 0) {
+      const empty = el('li', { class: 'empty-hint' }, 'No notes yet. Click "+ New Note".');
+      empty.style.padding = '0.75rem';
+      list.replaceChildren(empty);
+      return;
+    }
+
+    const pinnedEntries = [];
+    const unpinnedEntries = [];
+    state.notes.forEach((pin, idx) => {
+      if (pin.pinnedHome) pinnedEntries.push({ pin, idx });
+      else unpinnedEntries.push({ pin, idx });
+    });
+
+    const nodes = [];
+    if (pinnedEntries.length > 0) {
+      nodes.push(el('li', { class: 'list-group-label' }, `Pinned (Homepage) · ${pinnedEntries.length}`));
+      pinnedEntries.forEach(({ pin, idx }, gIdx) => {
+        nodes.push(buildNoteListItem(pin, idx, gIdx, pinnedEntries.length, true));
+      });
+    }
+    if (unpinnedEntries.length > 0) {
+      nodes.push(el('li', { class: 'list-group-label' }, `Unpinned · ${unpinnedEntries.length}`));
+      unpinnedEntries.forEach(({ pin, idx }, gIdx) => {
+        nodes.push(buildNoteListItem(pin, idx, gIdx, unpinnedEntries.length, false));
+      });
+    }
+    list.replaceChildren(...nodes);
+  }
+
+  function updateNoteImageThumb() {
+    const raw = ($('note-image').value || '').trim();
+    const wrap = $('note-image-preview-wrap');
+    const img = $('note-image-preview');
+    img.src = raw ? resolvePreviewAssetUrl(raw) : '';
+    wrap.hidden = !raw;
+  }
+
+  function renderNoteLivePreview() {
+    const host = $('note-live-preview');
+    if (!host) return;
+    const rawImg = $('note-image').value.trim();
+    host.replaceChildren(
+      createNoteCardElement({
+        id: 'preview',
+        type: getSelectedNoteType(),
+        title: $('note-title').value.trim() || 'Note Title',
+        body: $('note-body').value.trim(),
+        url: $('note-url').value.trim(),
+        source: $('note-source').value.trim(),
+        image: rawImg ? resolvePreviewAssetUrl(rawImg) : '',
+        pinnedHome: $('note-home').checked,
+        date: $('note-date').value.trim(),
+      })
+    );
+  }
+
+  function selectNote(index) {
+    showBannerError('note-error-banner', '');
+    if (validationHelper) validationHelper.clearFormErrors($('note-form'));
+
+    if (index < 0 || index >= state.notes.length) {
+      state.currentNoteIndex = -1;
+      $('note-form-heading').textContent = 'New Note';
+      $('note-id-badge').textContent = 'new';
+      setSelectedNoteType('note');
+      $('note-title').value = '';
+      $('note-date').value = todayIso();
+      $('note-body').value = '';
+      $('note-url').value = '';
+      $('note-source').value = '';
+      $('note-image').value = '';
+      $('note-home').checked = true;
+      $('btn-delete-note').hidden = true;
+    } else {
+      const pin = state.notes[index];
+      state.currentNoteIndex = index;
+      $('note-form-heading').textContent = 'Edit Note';
+      $('note-id-badge').textContent = pin.id || `note-${index + 1}`;
+      setSelectedNoteType(pin.type || 'note');
+      $('note-title').value = pin.title || '';
+      $('note-date').value = pin.date || '';
+      $('note-body').value = pin.body || '';
+      $('note-url').value = pin.url || '';
+      $('note-source').value = pin.source || '';
+      $('note-image').value = pin.image || '';
+      $('note-home').checked = Boolean(pin.pinnedHome);
+      $('btn-delete-note').hidden = false;
+    }
+
+    updateNoteImageThumb();
+    renderNoteList();
+    renderNoteLivePreview();
+  }
+
+  async function persistNotes(nextPins, nextSelectedIndex, toastMsg) {
+    const pinned = nextPins.filter((p) => Boolean(p.pinnedHome));
+    const unpinned = nextPins.filter((p) => !p.pinnedHome);
+    const activePin = nextSelectedIndex >= 0 && nextPins[nextSelectedIndex] ? nextPins[nextSelectedIndex] : null;
+    const activeId = activePin ? activePin.id : null;
+    const grouped = [...pinned, ...unpinned];
+    state.notes = await apiRequest('/api/notes', { method: 'PUT', body: grouped });
+    const nextIdx = activeId ? state.notes.findIndex((p) => p.id === activeId) : -1;
+    selectNote(nextIdx);
+    if (toastMsg) showToast(toastMsg, 'success');
+    refreshGitHubStatus({ silent: true });
+  }
+
+  async function reorderNoteInGroup(isPinned, fromIdx, toIdx) {
+    const pinned = state.notes.filter((p) => Boolean(p.pinnedHome));
+    const unpinned = state.notes.filter((p) => !p.pinnedHome);
+    const group = isPinned ? pinned : unpinned;
+    if (toIdx < 0 || toIdx >= group.length) return;
+    const [moved] = group.splice(fromIdx, 1);
+    group.splice(toIdx, 0, moved);
+    const nextPins = [...pinned, ...unpinned];
+    const activePin = state.currentNoteIndex >= 0 ? state.notes[state.currentNoteIndex] : null;
+    const nextActive = activePin ? nextPins.findIndex((p) => p.id === activePin.id) : -1;
+    try {
+      await persistNotes(nextPins, nextActive, 'Note order updated.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function saveCurrentNote(event) {
+    if (event) event.preventDefault();
+    showBannerError('note-error-banner', '');
+
+    const titleInput = $('note-title');
+    const urlInput = $('note-url');
     const title = titleInput.value.trim();
     const urlVal = urlInput.value.trim();
 
     if (!title) {
       validationHelper.markInvalid(titleInput);
-      showBannerError('pin-error-banner', 'Pin title is required.');
+      showBannerError('note-error-banner', 'Note title is required.');
       titleInput.focus();
       return;
     }
     if (urlVal && !/^https?:\/\/\S+/i.test(urlVal)) {
       validationHelper.markInvalid(urlInput);
-      showBannerError('pin-error-banner', 'Pin URL must start with http:// or https://.');
+      showBannerError('note-error-banner', 'Note URL must start with http:// or https://.');
       urlInput.focus();
       return;
     }
 
-    const existing = state.currentPinIndex >= 0 ? state.pins[state.currentPinIndex] : null;
+    const existing = state.currentNoteIndex >= 0 ? state.notes[state.currentNoteIndex] : null;
     const pinObj = {
-      id: existing ? existing.id : `pin-${Date.now()}`,
-      type: getSelectedPinType(),
+      id: existing ? existing.id : `note-${Date.now()}`,
+      type: getSelectedNoteType(),
       title,
-      body: $('pin-body').value.trim(),
+      body: $('note-body').value.trim(),
       url: urlVal,
-      source: $('pin-source').value.trim(),
-      image: $('pin-image').value.trim(),
-      pinnedHome: $('pin-home').checked,
-      date: $('pin-date').value.trim(),
+      source: $('note-source').value.trim(),
+      image: $('note-image').value.trim(),
+      pinnedHome: $('note-home').checked,
+      date: $('note-date').value.trim(),
     };
 
-    const nextPins = state.pins.slice();
-    let targetIdx = state.currentPinIndex;
+    const nextPins = state.notes.slice();
+    let targetIdx = state.currentNoteIndex;
     if (targetIdx >= 0) nextPins[targetIdx] = pinObj;
     else {
       nextPins.unshift(pinObj);
       targetIdx = 0;
     }
 
-    const saveBtn = $('btn-save-pin');
+    const saveBtn = $('btn-save-note');
     saveBtn.disabled = true;
     try {
-      await persistPins(nextPins, targetIdx, `Saved pin "${pinObj.title}".`);
+      await persistNotes(nextPins, targetIdx, `Saved note "${pinObj.title}".`);
     } catch (err) {
-      showBannerError('pin-error-banner', err.message);
+      showBannerError('note-error-banner', err.message);
       showToast(err.message, 'error');
     } finally {
       saveBtn.disabled = false;
     }
   }
 
-  async function deleteCurrentPin() {
-    if (state.currentPinIndex < 0) return;
-    const pin = state.pins[state.currentPinIndex];
+  async function deleteCurrentNote() {
+    if (state.currentNoteIndex < 0) return;
+    const pin = state.notes[state.currentNoteIndex];
     const ok = await confirmDialog({
-      title: 'Delete Pin?',
-      message: `Remove "${pin.title}" from data/pins.json?`,
-      confirmLabel: 'Delete Pin',
+      title: 'Delete Note?',
+      message: `Remove "${pin.title}" from data/notes.json?`,
+      confirmLabel: 'Delete Note',
     });
     if (!ok) return;
 
-    const nextPins = state.pins.toSpliced(state.currentPinIndex, 1);
+    const nextPins = state.notes.toSpliced(state.currentNoteIndex, 1);
     try {
-      await persistPins(
+      await persistNotes(
         nextPins,
-        nextPins.length ? Math.max(0, state.currentPinIndex - 1) : -1,
-        `Deleted pin "${pin.title}".`
+        nextPins.length ? Math.max(0, state.currentNoteIndex - 1) : -1,
+        `Deleted note "${pin.title}".`
       );
     } catch (err) {
       showToast(err.message, 'error');
     }
   }
 
-  async function loadPins() {
-    state.pins = await apiRequest('/api/pins');
-    selectPin(state.pins.length > 0 ? 0 : -1);
+  async function loadNotes() {
+    state.notes = await apiRequest('/api/notes');
+    selectNote(-1);
   }
 
   /* ========================================================================
@@ -1057,31 +1266,75 @@
   function renderBioRows() {
     const items = state.site.bio || [];
     $('bio-rows').replaceChildren(
-      ...items.map((text, idx) =>
-        el(
+      ...items.map((text, idx) => {
+        const textarea = el('textarea', {
+          id: `bio-para-${idx}`,
+          name: `bio_${idx}`,
+          class: 'textarea',
+          rows: 2,
+          value: text,
+          oninput: (e) => {
+            state.site.bio[idx] = e.target.value;
+            renderBioPreview();
+          },
+        });
+        return el(
           'div',
           { class: 'dyn-row' },
           el(
             'div',
             { class: 'dyn-row__head' },
             el('label', { class: 'dyn-row__idx', for: `bio-para-${idx}` }, `Paragraph ${idx + 1}`),
-            createRowControls(items, idx, renderBioRows)
+            el(
+              'div',
+              { class: 'dyn-row__controls' },
+              el(
+                'button',
+                {
+                  type: 'button',
+                  class: 'tool-btn',
+                  title: 'Insert Markdown link [text](url)',
+                  onclick: () =>
+                    insertMarkdownSnippet(textarea, 'link', () => {
+                      state.site.bio[idx] = textarea.value;
+                      state.siteDirty = true;
+                      renderBioPreview();
+                    }),
+                },
+                'Link'
+              ),
+              createRowControls(items, idx, renderBioRows)
+            )
           ),
-          el('textarea', {
-            id: `bio-para-${idx}`,
-            name: `bio_${idx}`,
-            class: 'textarea',
-            rows: 2,
-            value: text,
-            oninput: (e) => {
-              state.site.bio[idx] = e.target.value;
-              renderBioPreview();
-            },
-          })
-        )
-      )
+          textarea
+        );
+      })
     );
     renderBioPreview();
+  }
+
+  function renderSectionAboutPreview() {
+    const previewEl = $('section-about-live-preview');
+    const textareaEl = $('site-section-about');
+    if (!previewEl || !textareaEl) return;
+    const md = (textareaEl.value || '').trim();
+    if (!md) {
+      previewEl.innerHTML = '<p style="color: var(--text-faint);">Empty — the About section will be hidden.</p>';
+      return;
+    }
+    const rendered = window.ObsidianMarkdown.render(md, { plainHeadings: true });
+    previewEl.innerHTML = rendered.html;
+  }
+
+  function syncSectionAboutEditor() {
+    const textareaEl = $('site-section-about');
+    if (!textareaEl || !state.site) return;
+    const key = state.activeAboutSection || 'projects';
+    textareaEl.value = (state.site.sectionAbout && state.site.sectionAbout[key]) || '';
+    document.querySelectorAll('[data-about-section]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.dataset.aboutSection === key ? 'true' : 'false');
+    });
+    renderSectionAboutPreview();
   }
 
   function renderBioImageRows() {
@@ -1249,8 +1502,20 @@
       subtitle: site.subtitle || '',
       avatar: site.avatar || 'assets/avatar.svg',
       footerNote: site.footerNote || '',
+      sectionAbout: {
+        projects: (site.sectionAbout && typeof site.sectionAbout.projects === 'string') ? site.sectionAbout.projects : '',
+        readings: (site.sectionAbout && typeof site.sectionAbout.readings === 'string')
+          ? site.sectionAbout.readings
+          : (typeof site.readingsAbout === 'string' ? site.readingsAbout : ''),
+        essays: (site.sectionAbout && typeof site.sectionAbout.essays === 'string') ? site.sectionAbout.essays : '',
+        notes: (site.sectionAbout && typeof site.sectionAbout.notes === 'string') ? site.sectionAbout.notes : '',
+      },
+      projectOrder: {
+        pinned: Array.isArray(site.projectOrder && site.projectOrder.pinned) ? site.projectOrder.pinned.slice() : [],
+        all: Array.isArray(site.projectOrder && site.projectOrder.all) ? site.projectOrder.all.slice() : [],
+      },
       github: Object.assign(
-        { owner: '', repo: '', branch: 'main', essaysPath: 'essays', projectsPath: 'projects' },
+        { owner: '', repo: '', branch: 'main', readingsPath: 'readings', essaysPath: 'essays', projectsPath: 'projects' },
         site.github || {}
       ),
       bio: Array.isArray(site.bio) ? site.bio.slice() : [],
@@ -1259,22 +1524,19 @@
         : [],
       socials: Array.isArray(site.socials) ? site.socials.map((s) => ({ ...s })) : [],
     };
+    state.projectOrder = state.site.projectOrder;
 
     $('site-title').value = state.site.siteTitle;
     $('site-name').value = state.site.name;
     $('site-subtitle').value = state.site.subtitle;
     $('site-avatar').value = state.site.avatar;
     $('site-footer-note').value = state.site.footerNote;
-    $('gh-owner').value = state.site.github.owner || '';
-    $('gh-repo').value = state.site.github.repo || '';
-    $('gh-branch').value = state.site.github.branch || 'main';
-    $('gh-essays-path').value = state.site.github.essaysPath || 'essays';
-    $('gh-projects-path').value = state.site.github.projectsPath || 'projects';
 
     updateAvatarPreview();
     renderBioRows();
     renderBioImageRows();
     renderSocialRows();
+    syncSectionAboutEditor();
     state.siteDirty = false;
   }
 
@@ -1304,13 +1566,9 @@
       subtitle: $('site-subtitle').value.trim(),
       avatar: $('site-avatar').value.trim() || 'assets/avatar.svg',
       footerNote: $('site-footer-note').value.trim(),
-      github: {
-        owner: $('gh-owner').value.trim(),
-        repo: $('gh-repo').value.trim(),
-        branch: $('gh-branch').value.trim() || 'main',
-        essaysPath: $('gh-essays-path').value.trim() || 'essays',
-        projectsPath: $('gh-projects-path').value.trim() || 'projects',
-      },
+      sectionAbout: state.site.sectionAbout,
+      projectOrder: state.projectOrder,
+      github: state.site.github,
       bio: state.site.bio.map((p) => p.trim()).filter(Boolean),
       bioImages: state.site.bioImages
         .map((img) => ({ src: (img.src || '').trim(), alt: (img.alt || '').trim(), caption: (img.caption || '').trim() }))
@@ -1456,8 +1714,12 @@
     try {
       const res = await apiRequest('/api/rebuild-index', { method: 'POST', body: {} });
       appendConsole('Rebuild Indexes', [res.stdout, res.stderr].filter(Boolean).join('\n'));
-      showToast(`Rebuilt indexes: ${res.essayCount} essay(s), ${res.projectCount} project(s).`, 'success');
+      showToast(
+        `Rebuilt indexes: ${pluralize(res.readingCount, 'reading', 'readings')}, ${pluralize(res.essayCount, 'essay', 'essays')}, ${pluralize(res.projectCount, 'project', 'projects')}.`,
+        'success'
+      );
       await Promise.all([
+        collections.reading.load(collections.reading.currentSlug),
         collections.essay.load(collections.essay.currentSlug),
         collections.project.load(collections.project.currentSlug),
       ]);
@@ -1479,9 +1741,10 @@
       appendConsole(`git pull --rebase origin ${res.branch}`, [res.output, res.indexOutput].filter(Boolean).join('\n'));
       showToast('Pulled latest changes from GitHub.', 'success');
       await Promise.all([
+        collections.reading.load(collections.reading.currentSlug),
         collections.essay.load(collections.essay.currentSlug),
         collections.project.load(collections.project.currentSlug),
-        loadPins(),
+        loadNotes(),
         loadSiteConfig(),
       ]);
       await refreshGitHubStatus({ silent: true });
@@ -1553,21 +1816,22 @@
     collections.essay.wireEvents();
     collections.project.wireEvents();
 
-    // Shared Markdown formatting toolbar & view mode switchers
-    document.querySelectorAll('[data-md-action]').forEach((btn) => {
+    // Project list view switcher (All | Pinned)
+    document.querySelectorAll('[data-project-view]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const key = btn.dataset.mdTarget === 'project' ? 'project' : 'essay';
-        const ctrl = collections[key];
-        insertMarkdownSnippet($(`${key}-body`), btn.dataset.mdAction, () => {
-          ctrl.setDirty(true);
-          ctrl.renderPreview();
+        state.projectListView = btn.dataset.projectView === 'pinned' ? 'pinned' : 'all';
+        document.querySelectorAll('[data-project-view]').forEach((b) => {
+          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
         });
+        collections.project.renderList();
       });
     });
 
+    // Shared view mode switchers (fixed for reading, essay, project)
     document.querySelectorAll('[data-view-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const key = btn.dataset.viewTarget === 'project' ? 'project' : 'essay';
+        const key = btn.dataset.viewTarget;
+        if (!collections[key]) return;
         const mode = btn.dataset.viewMode;
         collections[key].viewMode = mode;
         $(`${key}-workbench`).dataset.mode = mode;
@@ -1577,37 +1841,67 @@
       });
     });
 
-    // Pinboard events
-    $('btn-new-pin').addEventListener('click', () => {
-      selectPin(-1);
-      $('pin-title').focus();
+    // Section About switcher + toolbar + live preview
+    document.querySelectorAll('[data-about-section]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeAboutSection = btn.dataset.aboutSection || 'projects';
+        syncSectionAboutEditor();
+      });
     });
-    $('pin-form').addEventListener('submit', saveCurrentPin);
-    $('btn-delete-pin').addEventListener('click', deleteCurrentPin);
-    document.querySelectorAll('input[name="pinType"]').forEach((r) => r.addEventListener('change', renderPinLivePreview));
-    ['pin-title', 'pin-date', 'pin-body', 'pin-url', 'pin-source'].forEach((id) =>
-      $(id).addEventListener('input', renderPinLivePreview)
+
+    const aboutTextarea = $('site-section-about');
+    const aboutToolbar = document.querySelector('[data-obsidian-toolbar="about"]');
+    if (aboutTextarea && aboutToolbar) {
+      mountObsidianToolbar(aboutToolbar, aboutTextarea, {
+        allowSideH2: false,
+        onChanged: () => {
+          if (state.site && state.site.sectionAbout) {
+            state.site.sectionAbout[state.activeAboutSection] = aboutTextarea.value;
+          }
+          state.siteDirty = true;
+          renderSectionAboutPreview();
+        },
+      });
+      aboutTextarea.addEventListener('input', () => {
+        if (state.site && state.site.sectionAbout) {
+          state.site.sectionAbout[state.activeAboutSection] = aboutTextarea.value;
+        }
+        state.siteDirty = true;
+        renderSectionAboutPreview();
+      });
+    }
+
+    // Notes events
+    $('btn-new-note').addEventListener('click', () => {
+      selectNote(-1);
+      $('note-title').focus();
+    });
+    $('note-form').addEventListener('submit', saveCurrentNote);
+    $('btn-delete-note').addEventListener('click', deleteCurrentNote);
+    document.querySelectorAll('input[name="noteType"]').forEach((r) => r.addEventListener('change', renderNoteLivePreview));
+    ['note-title', 'note-date', 'note-body', 'note-url', 'note-source'].forEach((id) =>
+      $(id).addEventListener('input', renderNoteLivePreview)
     );
-    $('pin-home').addEventListener('change', renderPinLivePreview);
-    $('pin-image').addEventListener('input', () => {
-      updatePinImageThumb();
-      renderPinLivePreview();
+    $('note-home').addEventListener('change', renderNoteLivePreview);
+    $('note-image').addEventListener('input', () => {
+      updateNoteImageThumb();
+      renderNoteLivePreview();
     });
-    $('btn-pin-clear-img').addEventListener('click', () => {
-      $('pin-image').value = '';
-      updatePinImageThumb();
-      renderPinLivePreview();
+    $('btn-note-clear-img').addEventListener('click', () => {
+      $('note-image').value = '';
+      updateNoteImageThumb();
+      renderNoteLivePreview();
     });
-    $('btn-pin-upload-img').addEventListener('click', () => $('pin-image-file').click());
-    $('pin-image-file').addEventListener('change', async (e) => {
+    $('btn-note-upload-img').addEventListener('click', () => $('note-image-file').click());
+    $('note-image-file').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
       if (!file) return;
       try {
         const uploadedPath = await uploadImageFile(file);
-        $('pin-image').value = uploadedPath;
-        updatePinImageThumb();
-        renderPinLivePreview();
+        $('note-image').value = uploadedPath;
+        updateNoteImageThumb();
+        renderNoteLivePreview();
         showToast(`Uploaded ${uploadedPath}`, 'success');
       } catch (err) {
         showToast(err.message, 'error');
@@ -1678,10 +1972,10 @@
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (state.activeTab === 'reading-reflections') collections.reading.save();
+        if (state.activeTab === 'readings') collections.reading.save();
         else if (state.activeTab === 'essays') collections.essay.save();
         else if (state.activeTab === 'projects') collections.project.save();
-        else if (state.activeTab === 'pinboard') saveCurrentPin();
+        else if (state.activeTab === 'notes') saveCurrentNote();
         else if (state.activeTab === 'profile') saveSiteConfig();
       }
     });
@@ -1697,12 +1991,12 @@
   async function init() {
     collections.reading = createCollectionController({
       prefix: 'reading',
-      plural: 'reading-reflections',
-      label: 'Reading Reflection',
+      plural: 'readings',
+      label: 'Reading',
       includeLink: false,
       includeReadingMeta: true,
       emptyPreviewHtml:
-        '<p style="color: var(--text-faint);">Start writing your reading reflection on the left. Any <code>## Heading</code> automatically aligns in the left side-margin rail.</p>',
+        '<p style="color: var(--text-faint);">Start writing your reading on the left. Any <code>## Heading</code> automatically aligns in the left side-margin rail.</p>',
       onCatalogChanged: () => {
         collections.essay.renderPreview();
         collections.project.renderPreview();
@@ -1734,7 +2028,7 @@
     try {
       const health = await apiRequest('/api/health');
       if (!health.ok) throw new Error('Studio backend health check failed.');
-      await Promise.all([collections.reading.load(), collections.essay.load(), collections.project.load(), loadPins(), loadSiteConfig()]);
+      await Promise.all([collections.reading.load(), collections.essay.load(), collections.project.load(), loadNotes(), loadSiteConfig()]);
       collections.reading.renderPreview();
       collections.essay.renderPreview();
       collections.project.renderPreview();

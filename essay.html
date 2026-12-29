@@ -17,21 +17,24 @@
         <span id="back-owner-name">Ken</span>
       </a>
       <h1 id="essay-title">Loading…</h1>
-      <dl class="essay-meta">
-        <div class="essay-meta__group">
-          <dt>Date</dt>
-          <dd><time id="essay-date">—</time></dd>
-        </div>
-        <div class="essay-meta__group">
-          <dt>Last edited</dt>
-          <dd id="essay-last-edited">—</dd>
-        </div>
-        <div class="essay-meta__group">
-          <dt>Length</dt>
-          <dd id="essay-read-time">—</dd>
-        </div>
-      </dl>
-      <button id="refresh-meta-btn" type="button" class="section-action" style="margin-block-start: 0.5rem;">↻ Check GitHub metadata</button>
+      <details class="meta-details">
+        <summary class="meta-details__summary">Details</summary>
+        <dl class="essay-meta">
+          <div class="essay-meta__group">
+            <dt>Date</dt>
+            <dd><time id="essay-date">—</time></dd>
+          </div>
+          <div class="essay-meta__group">
+            <dt>Last edited</dt>
+            <dd id="essay-last-edited">—</dd>
+          </div>
+          <div class="essay-meta__group">
+            <dt>Length</dt>
+            <dd id="essay-read-time">—</dd>
+          </div>
+        </dl>
+        <button id="refresh-meta-btn" type="button" class="section-action" style="margin-block-start: 0.5rem;">↻ Check GitHub metadata</button>
+      </details>
     </header>
 
     <div class="status-box">Loading essay…</div>

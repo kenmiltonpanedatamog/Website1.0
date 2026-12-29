@@ -21,10 +21,10 @@
       <p id="site-subtitle" class="site-subtitle">Builder, thinker &amp; technologist</p>
       <nav class="side-nav" aria-label="Primary">
         <a href="index.html">Home</a>
-        <a href="reading-reflections.html">Reading Reflections</a>
-        <a href="essays.html" aria-current="page">Essays</a>
         <a href="projects.html">Projects</a>
-        <a href="pinboard.html">Pinboard</a>
+        <a href="readings.html">Readings</a>
+        <a href="essays.html" aria-current="page">Essays</a>
+        <a href="notes.html">Notes</a>
       </nav>
     </header>
 
@@ -36,11 +36,26 @@
     <div class="split-grid__aside section-aside">
       <h2 class="section-heading">Essays</h2>
       <p id="essays-count" class="section-meta">Loading…</p>
+      <details id="essays-about" class="meta-details" hidden>
+        <summary class="meta-details__summary">About</summary>
+        <div id="essays-about-body" class="about-details__body"></div>
+      </details>
     </div>
 
-    <ul id="essays-list" class="leader-list" aria-label="All essays">
-      <li class="status-box">Loading essays…</li>
-    </ul>
+    <section aria-label="Essays list">
+      <div class="note-controls">
+        <search>
+          <div class="note-search-row">
+            <label for="essays-search" class="visually-hidden">Search essays</label>
+            <input id="essays-search" class="note-search-input" type="search" placeholder="Search essays by title or date…" autocomplete="off" spellcheck="false">
+          </div>
+        </search>
+      </div>
+
+      <ul id="essays-list" class="leader-list" aria-label="All essays">
+        <li class="status-box">Loading essays…</li>
+      </ul>
+    </section>
   </main>
 
   <footer class="site-footer">
@@ -49,7 +64,7 @@
   </footer>
 
   <!-- Native Image Lightbox (for Bio images) -->
-  <dialog id="pin-lightbox" class="lightbox" closedby="any" aria-labelledby="lightbox-title">
+  <dialog id="media-lightbox" class="lightbox" closedby="any" aria-labelledby="lightbox-title">
     <div class="lightbox__head">
       <h2 id="lightbox-title" class="lightbox__title" data-lightbox-title>Image</h2>
       <form method="dialog">

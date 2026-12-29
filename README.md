@@ -2,7 +2,7 @@
 
 # Website 1.0
 
-Personal website with an Obsidian Dark blog synced from GitHub Markdown essays and projects, a pinboard, and a local publishing studio.
+Personal website with an Obsidian Dark blog synced from GitHub Markdown essays and projects, a notes, and a local publishing studio.
 
 [Live Demo](https://kenmiltonpanedatamog.github.io/Website1.0/)
 
@@ -10,10 +10,10 @@ Personal website with an Obsidian Dark blog synced from GitHub Markdown essays a
 
 ## Features
 
-- **Obsidian Dark reading experience** — Split-grid layout across Home, Essays, Projects, and Pinboard with `##` side-margin headings, `[[Wikilinks]]`, Linked Mentions backlinks, callouts, syntax-highlighted code blocks with copy buttons, tables, task lists, `==highlights==`, and footnotes.
+- **Obsidian Dark reading experience** — Split-grid layout across Home, Essays, Projects, and Notes with `##` side-margin headings, `[[Wikilinks]]`, Linked Mentions backlinks, callouts, syntax-highlighted code blocks with copy buttons, tables, task lists, `==highlights==`, and footnotes.
 - **GitHub-backed content** — Loads Markdown essays and projects from manifest indexes (`essays/index.json`, `projects/index.json`) with live GitHub API fallback and `sessionStorage` caching.
 - **Git-derived timestamps** — `scripts/build_essays_index.py` records each entry's last-edited timestamp and short commit hash from Git history.
-- **Searchable pinboard** — Filterable notes, links, and images managed in `data/pins.json` with a native lightbox.
+- **Searchable notes** — Filterable notes, links, and images managed in `data/notes.json` with a native lightbox.
 - **Local publishing studio** — `./edit` launches a `127.0.0.1`-only editor and live preview (automatically excluded from GitHub Pages builds).
 
 ## Prerequisites
@@ -40,7 +40,7 @@ python3 -m http.server 8000
 
 ## Configuration
 
-Site profile, bio, avatar, socials, and GitHub repository settings live in `data/site.json`, and pinboard items live in `data/pins.json`. Add Markdown entries with `title` and `date` YAML frontmatter under `essays/` or `projects/` (plus optional `summary`, `link` for projects, and `draft: true`).
+Site profile, bio, avatar, socials, and GitHub repository settings live in `data/site.json`, and notes items live in `data/notes.json`. Add Markdown entries with `title` and `date` YAML frontmatter under `essays/` or `projects/` (plus optional `summary`, `link` for projects, and `draft: true`).
 
 | Variable | Description |
 | --- | --- |

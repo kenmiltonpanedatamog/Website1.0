@@ -322,6 +322,38 @@ kbd {
   border-block-end: 1px solid var(--border);
 }
 
+.list-group-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-faint);
+  padding: 0.5rem 0.35rem 0.2rem;
+  margin-block-start: 0.25rem;
+}
+
+.list-group-label:first-child {
+  margin-block-start: 0;
+}
+
+.list-pane__toggle {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem 0;
+}
+
+.list-pane__toggle .seg-btn {
+  flex: 1 1 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.dyn-row__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
 .pane-title {
   font-size: 0.96rem;
   font-weight: 600;
@@ -1088,7 +1120,7 @@ kbd {
 }
 
 /* ==========================================================================
-   Structured Forms (Pinboard, Profile, GitHub)
+   Structured Forms (Notes, Profile, GitHub)
    ========================================================================== */
 .structured-form {
   display: flex;
@@ -1225,7 +1257,7 @@ kbd {
   color: var(--text-faint);
 }
 
-.pin-live-preview {
+.note-live-preview {
   max-inline-size: 24rem;
 }
 

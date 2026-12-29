@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build reading-reflections/index.json, essays/index.json, and projects/index.json from Markdown files and Git metadata."""
+"""Build readings/index.json, essays/index.json, and projects/index.json from Markdown files and Git metadata."""
 
 from __future__ import annotations
 
@@ -10,12 +10,15 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from typing import Any
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-READING_REFLECTIONS_DIR = REPO_ROOT / "reading-reflections"
-READING_REFLECTIONS_INDEX_PATH = READING_REFLECTIONS_DIR / "index.json"
+UPLOADS_DIR = REPO_ROOT / "assets" / "uploads"
+UPLOAD_REF_RE = re.compile(r"assets/uploads/([A-Za-z0-9._-]+)")
+READINGS_DIR = REPO_ROOT / "readings"
+READINGS_INDEX_PATH = READINGS_DIR / "index.json"
 ESSAYS_DIR = REPO_ROOT / "essays"
 ESSAYS_INDEX_PATH = ESSAYS_DIR / "index.json"
 PROJECTS_DIR = REPO_ROOT / "projects"
@@ -29,12 +32,12 @@ DEFAULT_REPO = {
 }
 
 COLLECTIONS: dict[str, dict[str, Any]] = {
-    "reading-reflections": {
-        "dir": READING_REFLECTIONS_DIR,
-        "index_path": READING_REFLECTIONS_INDEX_PATH,
-        "prefix": "reading-reflections",
-        "list_key": "readingReflections",
-        "label": "Reading Reflection",
+    "readings": {
+        "dir": READINGS_DIR,
+        "index_path": READINGS_INDEX_PATH,
+        "prefix": "readings",
+        "list_key": "readings",
+        "label": "Reading",
         "include_link": False,
         "include_reading_meta": True,
     },
@@ -372,6 +375,7 @@ def read_collection_record(
     if include_link:
         raw_link = frontmatter.get("link") or frontmatter.get("url") or ""
         record["link"] = raw_link.strip() if isinstance(raw_link, str) else ""
+        record["pinned"] = parse_bool(frontmatter.get("pinned", False))
     if include_reading_meta:
         raw_period = (
             frontmatter.get("readingPeriod")
@@ -471,8 +475,9 @@ def build_collection_index(
 
     git_count = sum(1 for item in items if item["lastEditedSource"] == "git")
     fs_count = len(items) - git_count
+    noun = label_lower if len(items) == 1 else f"{label_lower}s"
     stdout_lines.append(
-        f"Wrote {index_path} with {len(items)} {label_lower}(s) "
+        f"Wrote {index_path} with {len(items)} {noun} "
         f"({git_count} git-timestamped, {fs_count} filesystem fallback)."
     )
     return True, len(items), stdout_lines, stderr_lines
@@ -486,7 +491,7 @@ def build_all_indexes(
     stderr_lines: list[str] = []
     counts: dict[str, int] = {}
 
-    for key in ("reading-reflections", "essays", "projects"):
+    for key in ("readings", "essays", "projects"):
         ok, count, out, err = build_collection_index(
             key, include_drafts=include_drafts, skip_invalid=skip_invalid
         )
@@ -500,7 +505,7 @@ def build_all_indexes(
         "returncode": 0 if all_ok else 1,
         "stdout": "\n".join(stdout_lines),
         "stderr": "\n".join(stderr_lines),
-        "readingReflectionCount": counts.get("reading-reflections", 0),
+        "readingCount": counts.get("readings", 0),
         "essayCount": counts.get("essays", 0),
         "projectCount": counts.get("projects", 0),
     }
@@ -515,9 +520,58 @@ def build_index(include_drafts: bool = False, skip_invalid: bool = False) -> int
     return res["returncode"]
 
 
+def extract_upload_refs(text: str) -> set[str]:
+    return set(UPLOAD_REF_RE.findall(text or ""))
+
+
+def find_referenced_uploads() -> set[str]:
+    refs: set[str] = set()
+    scan_paths: list[Path] = [
+        REPO_ROOT / "data" / "site.json",
+        REPO_ROOT / "data" / "notes.json",
+        REPO_ROOT / "README.md",
+    ]
+    scan_paths.extend(REPO_ROOT.glob("*.html"))
+    for folder in (READINGS_DIR, ESSAYS_DIR, PROJECTS_DIR):
+        if folder.is_dir():
+            scan_paths.extend(folder.glob("*.md"))
+    for path in scan_paths:
+        if path.is_file():
+            try:
+                refs.update(extract_upload_refs(path.read_text(encoding="utf-8", errors="ignore")))
+            except OSError:
+                pass
+    return refs
+
+
+def prune_unused_uploads(
+    min_age_seconds: float = 0.0, force_candidates: set[str] | None = None
+) -> list[str]:
+    if not UPLOADS_DIR.is_dir():
+        return []
+    referenced = find_referenced_uploads()
+    forced = force_candidates or set()
+    now = time.time()
+    deleted: list[str] = []
+
+    for path in sorted(UPLOADS_DIR.iterdir()):
+        if not path.is_file() or path.name == ".gitkeep" or path.name.startswith("."):
+            continue
+        if path.name in referenced:
+            continue
+        age_ok = min_age_seconds <= 0 or (now - path.stat().st_mtime) >= min_age_seconds
+        if path.name in forced or age_ok:
+            try:
+                path.unlink()
+                deleted.append(f"assets/uploads/{path.name}")
+            except OSError:
+                pass
+    return deleted
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build essays/index.json and projects/index.json from Markdown and Git history."
+        description="Build readings/index.json, essays/index.json, and projects/index.json from Markdown and Git history."
     )
     parser.add_argument(
         "--include-drafts",
@@ -529,7 +583,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Warn and skip invalid items instead of exiting non-zero.",
     )
+    parser.add_argument(
+        "--prune-uploads",
+        action="store_true",
+        help="Delete unused files in assets/uploads/ that are not referenced by any content file.",
+    )
     args = parser.parse_args(argv)
+    if args.prune_uploads:
+        removed = prune_unused_uploads(min_age_seconds=0.0)
+        print(f"Pruned {len(removed)} unused upload(s).")
+        for rel in removed:
+            print(f"  deleted: {rel}")
     return build_index(include_drafts=args.include_drafts, skip_invalid=args.skip_invalid)
 
 

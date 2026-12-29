@@ -25,7 +25,7 @@ import webbrowser
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
 SITE_JSON_PATH = DATA_DIR / "site.json"
-PINS_JSON_PATH = DATA_DIR / "pins.json"
+NOTES_JSON_PATH = DATA_DIR / "notes.json"
 UPLOADS_DIR = REPO_ROOT / "assets" / "uploads"
 
 # Reuse shared frontmatter, collection, and index-builder logic in-process
@@ -33,7 +33,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import build_essays_index as indexer  # noqa: E402
 
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$")
-COLLECTION_ROUTE_RE = re.compile(r"^/api/(reading-reflections|essays|projects)(?:/(.*))?$")
+COLLECTION_ROUTE_RE = re.compile(r"^/api/(readings|essays|projects)(?:/(.*))?$")
 DATA_URL_RE = re.compile(
     r"^data:([a-zA-Z0-9.+/-]+)(?:;[a-zA-Z0-9=._-]+)*;base64,([A-Za-z0-9+/=\s]+)$"
 )
@@ -41,7 +41,7 @@ SAFE_LINK_RE = re.compile(
     r"^(https?://\S+|mailto:\S+|/\S*|\.{1,2}/\S*|[a-zA-Z0-9_\-./]+(\?[^#\s]*)?(#[^\s]*)?)$",
     re.IGNORECASE,
 )
-VALID_PIN_TYPES = {"note", "link", "image"}
+VALID_NOTE_TYPES = {"note", "link", "image"}
 ALLOWED_UPLOAD_MIMES = {
     "image/png": ".png",
     "image/jpeg": ".jpg",
@@ -136,12 +136,15 @@ def serialize_markdown_doc(
     draft: bool,
     body: str,
     link: str = "",
+    pinned: bool = False,
     reading_period: str = "",
     sources: list[str] | None = None,
 ) -> str:
     lines = ["---", f"title: {yaml_scalar(title)}", f"date: {date_str}"]
     if link.strip():
         lines.append(f"link: {yaml_scalar(link.strip())}")
+    if pinned:
+        lines.append("pinned: true")
     if reading_period.strip():
         lines.append(f"readingPeriod: {yaml_scalar(reading_period.strip())}")
     clean_sources = [s.strip() for s in (sources or []) if s.strip()]
@@ -180,6 +183,7 @@ def parse_collection_payload(
         "title": title,
         "date_str": validate_date(payload.get("date")),
         "link": validate_optional_link(payload.get("link")) if include_link else "",
+        "pinned": bool(payload.get("pinned", False)) if include_link else False,
         "reading_period": reading_period,
         "sources": sources,
         "summary": str(payload.get("summary") or "").strip(),
@@ -339,6 +343,22 @@ def validate_site_payload(payload: Any) -> dict[str, Any]:
     raw_imgs = payload.get("bioImages") if isinstance(payload.get("bioImages"), list) else []
     raw_socials = payload.get("socials") if isinstance(payload.get("socials"), list) else []
 
+    raw_order = payload.get("projectOrder") if isinstance(payload.get("projectOrder"), dict) else {}
+    def clean_slug_list(val: Any) -> list[str]:
+        if not isinstance(val, list):
+            return []
+        seen: set[str] = set()
+        out: list[str] = []
+        for item in val:
+            s = str(item or "").strip()
+            if s and s not in seen:
+                seen.add(s)
+                out.append(s)
+        return out
+
+    raw_about = payload.get("sectionAbout") if isinstance(payload.get("sectionAbout"), dict) else {}
+    legacy_readings_about = str(payload.get("readingsAbout") or "").replace("\r\n", "\n").strip()
+
     return {
         "siteTitle": site_title,
         "name": name,
@@ -348,7 +368,7 @@ def validate_site_payload(payload: Any) -> dict[str, Any]:
             "owner": str(raw_gh.get("owner") or "kenmiltonpanedatamog").strip(),
             "repo": str(raw_gh.get("repo") or "Website1.0").strip(),
             "branch": str(raw_gh.get("branch") or "main").strip(),
-            "readingReflectionsPath": str(raw_gh.get("readingReflectionsPath") or "reading-reflections").strip(),
+            "readingsPath": str(raw_gh.get("readingsPath") or "readings").strip(),
             "essaysPath": str(raw_gh.get("essaysPath") or "essays").strip(),
             "projectsPath": str(raw_gh.get("projectsPath") or "projects").strip(),
         },
@@ -373,32 +393,42 @@ def validate_site_payload(payload: Any) -> dict[str, Any]:
             and str(item.get("url") or "").strip()
         ],
         "footerNote": str(payload.get("footerNote") or "").strip(),
+        "sectionAbout": {
+            "projects": str(raw_about.get("projects") or "").replace("\r\n", "\n").strip(),
+            "readings": str(raw_about.get("readings") or legacy_readings_about).replace("\r\n", "\n").strip(),
+            "essays": str(raw_about.get("essays") or "").replace("\r\n", "\n").strip(),
+            "notes": str(raw_about.get("notes") or "").replace("\r\n", "\n").strip(),
+        },
+        "projectOrder": {
+            "pinned": clean_slug_list(raw_order.get("pinned")),
+            "all": clean_slug_list(raw_order.get("all")),
+        },
     }
 
 
-def validate_pins_payload(payload: Any) -> list[dict[str, Any]]:
+def validate_notes_payload(payload: Any) -> list[dict[str, Any]]:
     if not isinstance(payload, list):
-        raise ApiError(HTTPStatus.BAD_REQUEST, "Pins payload must be a JSON array.")
+        raise ApiError(HTTPStatus.BAD_REQUEST, "Notes payload must be a JSON array.")
     cleaned: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
     for idx, raw in enumerate(payload, start=1):
         if not isinstance(raw, dict):
-            raise ApiError(HTTPStatus.BAD_REQUEST, f"Pin #{idx} must be an object.")
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"Note #{idx} must be an object.")
         pin_type = str(raw.get("type") or "note").strip().lower()
-        if pin_type not in VALID_PIN_TYPES:
+        if pin_type not in VALID_NOTE_TYPES:
             raise ApiError(
                 HTTPStatus.BAD_REQUEST,
-                f"Pin #{idx} has invalid type '{pin_type}'. Expected one of: note, link, image.",
+                f"Note #{idx} has invalid type '{pin_type}'. Expected one of: note, link, image.",
             )
         title = str(raw.get("title") or "").strip()
         if not title:
-            raise ApiError(HTTPStatus.BAD_REQUEST, f"Pin #{idx} requires a non-empty title.")
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"Note #{idx} requires a non-empty title.")
         raw_date = str(raw.get("date") or "").strip()
         date_str = validate_date(raw_date) if raw_date else ""
 
-        pin_id = str(raw.get("id") or f"pin-{idx}").strip()
+        pin_id = str(raw.get("id") or f"note-{idx}").strip()
         if not pin_id or pin_id in seen_ids:
-            pin_id = f"pin-{idx}-{int(time.time())}"
+            pin_id = f"note-{idx}-{int(time.time())}"
         seen_ids.add(pin_id)
 
         cleaned.append(
@@ -527,13 +557,17 @@ def handle_github_publish(payload: Any) -> dict[str, Any]:
         if idx1["stdout"]:
             logs.append(idx1["stdout"])
         if not idx1["ok"]:
-            err_text = idx1["stderr"] or "Failed to build reading-reflections/index.json, essays/index.json & projects/index.json"
+            err_text = idx1["stderr"] or "Failed to build readings/index.json, essays/index.json & projects/index.json"
             logs.append(err_text)
             raise ApiError(
                 HTTPStatus.BAD_REQUEST,
                 f"Index validation failed: {err_text}",
                 {"ok": False, "output": "\n".join(logs)},
             )
+
+        pruned = indexer.prune_unused_uploads(min_age_seconds=0.0)
+        if pruned:
+            logs.append(f"Pruned {len(pruned)} unused upload(s): {', '.join(pruned)}")
 
         rc_add, out_add, err_add = run_cmd(["git", "add", "-A"], timeout=15)
         if rc_add != 0:
@@ -561,14 +595,14 @@ def handle_github_publish(payload: Any) -> dict[str, Any]:
             idx2 = indexer.build_all_indexes()
             if idx2["ok"]:
                 rc_idx_diff, _, _ = run_cmd(
-                    ["git", "diff", "--quiet", "--", "reading-reflections/index.json", "essays/index.json", "projects/index.json"],
+                    ["git", "diff", "--quiet", "--", "readings/index.json", "essays/index.json", "projects/index.json"],
                     timeout=5,
                 )
                 if rc_idx_diff != 0:
-                    run_cmd(["git", "add", "reading-reflections/index.json", "essays/index.json", "projects/index.json"], timeout=10)
+                    run_cmd(["git", "add", "readings/index.json", "essays/index.json", "projects/index.json"], timeout=10)
                     rc_am, out_am, err_am = run_cmd(["git", "commit", "--amend", "--no-edit"], timeout=20)
                     logs.append(
-                        "Refreshed reading-reflections/index.json, essays/index.json and projects/index.json with new commit timestamps."
+                        "Refreshed readings/index.json, essays/index.json and projects/index.json with new commit timestamps."
                         if rc_am == 0
                         else (err_am.strip() or out_am.strip())
                     )
@@ -720,6 +754,31 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             self.send_json(err.status, err.payload)
 
     def _route_api(self, method: str, path: str) -> tuple[HTTPStatus, Any]:
+        # Dedicated project ordering endpoint
+        if method == "PUT" and path == "/api/projects/order":
+            payload = self.read_json_body()
+            if not isinstance(payload, dict):
+                raise ApiError(HTTPStatus.BAD_REQUEST, "Project order payload must be a JSON object.")
+            site = self._read_json_file(SITE_JSON_PATH) if SITE_JSON_PATH.is_file() else {}
+            existing_order = site.get("projectOrder") if isinstance(site.get("projectOrder"), dict) else {}
+            new_order = {
+                "pinned": existing_order.get("pinned", []),
+                "all": existing_order.get("all", []),
+            }
+            for k in ("pinned", "all"):
+                if k in payload and isinstance(payload[k], list):
+                    seen: set[str] = set()
+                    cleaned: list[str] = []
+                    for item in payload[k]:
+                        s = str(item or "").strip()
+                        if s and s not in seen:
+                            seen.add(s)
+                            cleaned.append(s)
+                    new_order[k] = cleaned
+            site["projectOrder"] = new_order
+            self._write_json_file(SITE_JSON_PATH, site)
+            return HTTPStatus.OK, new_order
+
         # Collection routes: /api/(essays|projects)[/<slug>]
         coll_match = COLLECTION_ROUTE_RE.match(path)
         if coll_match:
@@ -738,10 +797,10 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
                 if not SITE_JSON_PATH.is_file():
                     raise ApiError(HTTPStatus.NOT_FOUND, "data/site.json not found.")
                 return HTTPStatus.OK, self._read_json_file(SITE_JSON_PATH)
-            if path == "/api/pins":
-                if not PINS_JSON_PATH.is_file():
+            if path == "/api/notes":
+                if not NOTES_JSON_PATH.is_file():
                     return HTTPStatus.OK, []
-                return HTTPStatus.OK, self._read_json_file(PINS_JSON_PATH)
+                return HTTPStatus.OK, self._read_json_file(NOTES_JSON_PATH)
             if path == "/api/github/status":
                 return HTTPStatus.OK, get_github_status()
 
@@ -749,12 +808,26 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             payload = self.read_json_body()
             if path == "/api/site":
                 cleaned = validate_site_payload(payload)
+                prev_refs = (
+                    indexer.extract_upload_refs(SITE_JSON_PATH.read_text(encoding="utf-8"))
+                    if SITE_JSON_PATH.is_file()
+                    else set()
+                )
                 self._write_json_file(SITE_JSON_PATH, cleaned)
+                with WRITE_LOCK:
+                    indexer.prune_unused_uploads(min_age_seconds=60.0, force_candidates=prev_refs)
                 return HTTPStatus.OK, cleaned
-            if path == "/api/pins":
-                cleaned_pins = validate_pins_payload(payload)
-                self._write_json_file(PINS_JSON_PATH, cleaned_pins)
-                return HTTPStatus.OK, cleaned_pins
+            if path == "/api/notes":
+                cleaned_notes = validate_notes_payload(payload)
+                prev_refs = (
+                    indexer.extract_upload_refs(NOTES_JSON_PATH.read_text(encoding="utf-8"))
+                    if NOTES_JSON_PATH.is_file()
+                    else set()
+                )
+                self._write_json_file(NOTES_JSON_PATH, cleaned_notes)
+                with WRITE_LOCK:
+                    indexer.prune_unused_uploads(min_age_seconds=60.0, force_candidates=prev_refs)
+                return HTTPStatus.OK, cleaned_notes
 
         elif method == "POST":
             payload = self.read_json_body()
@@ -873,10 +946,12 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
                         HTTPStatus.CONFLICT,
                         f"Cannot rename: {label.lower()} '{target_slug}' already exists.",
                     )
+                prev_refs = indexer.extract_upload_refs(existing.read_text(encoding="utf-8"))
                 target.write_text(content, encoding="utf-8")
                 if target_slug != slug and existing.exists():
                     existing.unlink()
                 idx_result = indexer.build_all_indexes()
+                indexer.prune_unused_uploads(min_age_seconds=60.0, force_candidates=prev_refs)
 
             record = indexer.read_collection_record(
                 target,
@@ -894,8 +969,10 @@ class StudioRequestHandler(SimpleHTTPRequestHandler):
             with WRITE_LOCK:
                 if not target.is_file():
                     raise ApiError(HTTPStatus.NOT_FOUND, f"{label} '{slug}' not found.")
+                prev_refs = indexer.extract_upload_refs(target.read_text(encoding="utf-8"))
                 target.unlink()
                 idx_result = indexer.build_all_indexes()
+                indexer.prune_unused_uploads(min_age_seconds=60.0, force_candidates=prev_refs)
             return HTTPStatus.OK, {"ok": True, "slug": slug, "indexRebuilt": idx_result["ok"]}
 
         raise ApiError(HTTPStatus.NOT_FOUND, f"Unknown API endpoint: /api/{key}")

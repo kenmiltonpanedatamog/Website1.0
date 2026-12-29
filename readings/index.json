@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-12-29T15:44:40Z",
+  "generatedAt": "2026-12-29T16:27:55Z",
   "repo": {
     "owner": "kenmiltonpanedatamog",
     "name": "Website1.0",
     "branch": "main"
   },
-  "readingReflections": [
+  "readings": [
     {
       "slug": "2026-12-29-on-a-sonnet-for-another-machine",
-      "file": "reading-reflections/2026-12-29-on-a-sonnet-for-another-machine.md",
+      "file": "readings/2026-12-29-on-a-sonnet-for-another-machine.md",
       "title": "On ‘A sonnet for another machine’",
       "date": "2026-12-29",
-      "lastEdited": "2026-12-29T23:44:40+08:00",
+      "lastEdited": "2026-12-30T00:27:55+08:00",
       "lastEditedSource": "git",
-      "lastCommit": "f70d195",
+      "lastCommit": "dd7ee59",
       "summary": "I’m growing more convinced that we are living in a simulation, and AI is the evidence that it’s possible. Kidding aside, this recent AI incident really caught…",
       "wordCount": 536,
       "readingPeriod": "Dec 28-29, 2026",

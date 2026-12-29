@@ -1,19 +1,19 @@
 /**
  * Unified Public Site Controller
- * Drives index.html, essays.html, projects.html, pinboard.html, essay.html, and project.html
- * via <body data-page="home|essays|projects|pinboard|essay|project">.
+ * Drives index.html, essays.html, projects.html, notes.html, essay.html, and project.html
+ * via <body data-page="home|essays|projects|notes|essay|project">.
  */
 (function () {
   'use strict';
 
-  const HOME_ESSAYS_LIMIT = 10;
+  const HOME_LIMIT = 5;
   const FALLBACK_SITE = {
     name: 'Ken',
     github: {
       owner: 'kenmiltonpanedatamog',
       repo: 'Website1.0',
       branch: 'main',
-      readingReflectionsPath: 'reading-reflections',
+      readingsPath: 'readings',
       essaysPath: 'essays',
       projectsPath: 'projects',
     },
@@ -27,80 +27,149 @@
      Home Page
      ------------------------------------------------------------------------ */
   async function initHome() {
-    const lightbox = window.SiteApp.setupLightbox(document.getElementById('pin-lightbox'));
+    const lightbox = window.SiteApp.setupLightbox(document.getElementById('media-lightbox'));
     const site = await window.SiteApp.bootPublicShell({ lightbox });
     const gh = site && site.github;
 
     await Promise.all([
       (async () => {
-        const listEl = document.getElementById('reading-reflections-list');
+        const listEl = document.getElementById('projects-list');
+        try {
+          const res = await window.GitHubBlog.loadProjectsIndex(gh);
+          const pinned = (res.projects || []).filter((p) => Boolean(p.pinned));
+          const order = (site && site.projectOrder && site.projectOrder.pinned) || [];
+          const ordered = window.SiteApp.orderItems(pinned, order, 'slug');
+          window.SiteApp.renderProjectsList(listEl, ordered, {
+            emptyText: 'No projects are pinned to the homepage yet.',
+            limit: HOME_LIMIT,
+          });
+        } catch (err) {
+          if (listEl) listEl.replaceChildren(statusNode('li', `Could not load projects: ${err.message}`, true));
+        }
+      })(),
+      (async () => {
+        const listEl = document.getElementById('readings-list');
         if (!listEl) return;
         try {
-          const res = await window.GitHubBlog.loadReadingReflectionsIndex(gh);
-          window.SiteApp.renderReadingReflectionsList(listEl, res.readingReflections || [], HOME_ESSAYS_LIMIT);
+          const res = await window.GitHubBlog.loadReadingsIndex(gh);
+          window.SiteApp.renderReadingsList(listEl, res.readings || [], HOME_LIMIT);
         } catch (err) {
-          listEl.replaceChildren(statusNode('li', `Could not load reading reflections: ${err.message}`, true));
+          listEl.replaceChildren(statusNode('li', `Could not load readings: ${err.message}`, true));
         }
       })(),
       (async () => {
         const listEl = document.getElementById('essays-list');
         try {
           const res = await window.GitHubBlog.loadEssaysIndex(gh);
-          window.SiteApp.renderEssaysList(listEl, res.essays || [], HOME_ESSAYS_LIMIT);
+          window.SiteApp.renderEssaysList(listEl, res.essays || [], HOME_LIMIT);
         } catch (err) {
           if (listEl) listEl.replaceChildren(statusNode('li', `Could not load essays: ${err.message}`, true));
         }
       })(),
       (async () => {
-        const listEl = document.getElementById('projects-list');
-        try {
-          const res = await window.GitHubBlog.loadProjectsIndex(gh);
-          window.SiteApp.renderProjectsList(listEl, res.projects || []);
-        } catch (err) {
-          if (listEl) listEl.replaceChildren(statusNode('li', `Could not load projects: ${err.message}`, true));
-        }
-      })(),
-      (async () => {
-        const gridEl = document.getElementById('pin-preview-grid');
+        const gridEl = document.getElementById('note-preview-grid');
         if (!gridEl) return;
         try {
-          const pins = await window.SiteApp.loadPins();
-          const homePins = (Array.isArray(pins) ? pins : []).filter((p) => Boolean(p.pinnedHome));
-          if (homePins.length === 0) {
-            gridEl.replaceChildren(statusNode('div', 'No pins are pinned to the homepage yet.', false));
+          const pins = await window.SiteApp.loadNotes();
+          const homeNotes = (Array.isArray(pins) ? pins : []).filter((p) => Boolean(p.pinnedHome));
+          if (homeNotes.length === 0) {
+            gridEl.replaceChildren(statusNode('div', 'No notes are pinned to the homepage yet.', false));
             return;
           }
           gridEl.replaceChildren(
-            ...homePins.map((pin) => window.SiteApp.createPinCardElement(pin, (p) => lightbox.open(p)))
+            ...homeNotes.map((pin) => window.SiteApp.createNoteCardElement(pin, (p) => lightbox.open(p)))
           );
         } catch (err) {
-          gridEl.replaceChildren(statusNode('div', `Could not load pins: ${err.message}`, true));
+          gridEl.replaceChildren(statusNode('div', `Could not load notes: ${err.message}`, true));
         }
       })(),
     ]);
   }
 
+  function renderSectionAbout(sectionKey, site) {
+    const aboutDetails = document.getElementById(`${sectionKey}-about`);
+    const aboutBody = document.getElementById(`${sectionKey}-about-body`);
+    if (!aboutDetails || !aboutBody) return;
+    const raw =
+      (site && site.sectionAbout && typeof site.sectionAbout[sectionKey] === 'string'
+        ? site.sectionAbout[sectionKey]
+        : sectionKey === 'readings' && site && typeof site.readingsAbout === 'string'
+        ? site.readingsAbout
+        : '');
+    const aboutMd = raw.trim();
+    if (aboutMd) {
+      const rendered = window.ObsidianMarkdown.render(aboutMd, { plainHeadings: true });
+      aboutBody.innerHTML = rendered.html;
+      aboutDetails.hidden = false;
+    } else {
+      aboutDetails.hidden = true;
+    }
+  }
+
   /* ------------------------------------------------------------------------
-     Archive Pages (essays.html & projects.html)
+     Archive Pages (projects.html, readings.html, essays.html)
      ------------------------------------------------------------------------ */
   async function initArchive(kind) {
     const isProjects = kind === 'projects';
-    const isReading = kind === 'reading-reflections';
-    const titlePrefix = isProjects ? 'Projects' : isReading ? 'Reading Reflections' : 'Essays';
-    const singular = isProjects ? 'project' : isReading ? 'reading reflection' : 'essay';
-    const plural = isReading ? 'reading reflections' : kind;
-    const lightbox = window.SiteApp.setupLightbox(document.getElementById('pin-lightbox'));
+    const isReading = kind === 'readings';
+    const titlePrefix = isProjects ? 'Projects' : isReading ? 'Readings' : 'Essays';
+    const singular = isProjects ? 'project' : isReading ? 'reading' : 'essay';
+    const plural = isReading ? 'readings' : kind;
+    const lightbox = window.SiteApp.setupLightbox(document.getElementById('media-lightbox'));
     const site = await window.SiteApp.bootPublicShell({ titlePrefix, lightbox });
 
     const listEl = document.getElementById(`${kind}-list`);
     const countEl = document.getElementById(`${kind}-count`);
+    const searchInput = document.getElementById(`${kind}-search`);
+    const { pluralize, formatDate, orderItems } = window.SiteApp;
+
+    renderSectionAbout(kind, site);
+
     try {
       const res = await window.GitHubBlog.loadCollectionIndex(kind, site && site.github);
-      const items = res.items || [];
-      if (countEl) countEl.textContent = `${items.length} ${items.length === 1 ? singular : plural}`;
-      if (isProjects) window.SiteApp.renderProjectsList(listEl, items);
-      else if (isReading) window.SiteApp.renderReadingReflectionsList(listEl, items);
-      else window.SiteApp.renderEssaysList(listEl, items);
+      let items = res.items || [];
+      if (isProjects) {
+        const order = (site && site.projectOrder && site.projectOrder.all) || [];
+        items = orderItems(items, order, 'slug');
+      }
+
+      function renderFiltered() {
+        const query = searchInput ? (searchInput.value || '').trim().toLowerCase() : '';
+        const filtered = query
+          ? items.filter((item) => {
+              const sourcesText = Array.isArray(item.sources) ? item.sources.join(' ') : '';
+              const hay = `${item.title || ''} ${item.summary || ''} ${item.readingPeriod || ''} ${sourcesText} ${item.date || ''} ${formatDate(item.date)}`.toLowerCase();
+              return hay.includes(query);
+            })
+          : items;
+
+        if (countEl) {
+          countEl.textContent = query
+            ? `${filtered.length} of ${pluralize(items.length, singular, plural)}`
+            : pluralize(items.length, singular, plural);
+        }
+
+        if (isProjects) {
+          window.SiteApp.renderProjectsList(listEl, filtered, {
+            emptyText: query ? 'No projects match your search.' : 'No projects published yet.',
+          });
+        } else if (isReading) {
+          window.SiteApp.renderReadingsList(listEl, filtered);
+          if (query && filtered.length === 0 && listEl) {
+            listEl.replaceChildren(statusNode('li', 'No readings match your search.', false));
+          }
+        } else {
+          window.SiteApp.renderEssaysList(listEl, filtered);
+          if (query && filtered.length === 0 && listEl) {
+            listEl.replaceChildren(statusNode('li', 'No essays match your search.', false));
+          }
+        }
+      }
+
+      if (searchInput) {
+        searchInput.oninput = () => renderFiltered();
+      }
+      renderFiltered();
     } catch (err) {
       if (countEl) countEl.textContent = 'Unavailable';
       if (listEl) listEl.replaceChildren(statusNode('li', `Could not load ${plural}: ${err.message}`, true));
@@ -108,23 +177,24 @@
   }
 
   /* ------------------------------------------------------------------------
-     Pinboard Page (pinboard.html)
+     Notes Page (notes.html)
      ------------------------------------------------------------------------ */
-  async function initPinboard() {
-    const lightbox = window.SiteApp.setupLightbox(document.getElementById('pin-lightbox'));
-    await window.SiteApp.bootPublicShell({ titlePrefix: 'Pinboard', lightbox });
+  async function initNotes() {
+    const lightbox = window.SiteApp.setupLightbox(document.getElementById('media-lightbox'));
+    const site = await window.SiteApp.bootPublicShell({ titlePrefix: 'Notes', lightbox });
+    renderSectionAbout('notes', site);
 
-    const board = document.getElementById('pin-masonry');
-    const countEl = document.getElementById('pinboard-count');
-    const searchInput = document.getElementById('pin-search');
-    const activeBtn = document.querySelector('[data-pin-type][aria-pressed="true"]');
-    let allPins = [];
-    let activeType = (activeBtn && activeBtn.dataset.pinType) || 'all';
+    const board = document.getElementById('note-masonry');
+    const countEl = document.getElementById('notes-count');
+    const searchInput = document.getElementById('note-search');
+    const activeBtn = document.querySelector('[data-note-type][aria-pressed="true"]');
+    let allNotes = [];
+    let activeType = (activeBtn && activeBtn.dataset.noteType) || 'all';
     let searchQuery = searchInput ? (searchInput.value || '').trim().toLowerCase() : '';
 
-    function renderPins() {
+    function renderNotes() {
       if (!board) return;
-      const filtered = allPins.filter((pin) => {
+      const filtered = allNotes.filter((pin) => {
         if (activeType !== 'all' && pin.type !== activeType) return false;
         if (searchQuery) {
           const hay = `${pin.title || ''} ${pin.body || ''} ${pin.source || ''} ${pin.url || ''}`.toLowerCase();
@@ -132,42 +202,48 @@
         }
         return true;
       });
-      if (countEl) countEl.textContent = `${filtered.length} of ${allPins.length} pins`;
+      const { pluralize } = window.SiteApp;
+      if (countEl) {
+        const isFiltered = activeType !== 'all' || Boolean(searchQuery);
+        countEl.textContent = isFiltered
+          ? `${filtered.length} of ${pluralize(allNotes.length, 'note', 'notes')}`
+          : pluralize(allNotes.length, 'note', 'notes');
+      }
       if (filtered.length === 0) {
-        board.replaceChildren(statusNode('div', 'No pins match the current filter.', false));
+        board.replaceChildren(statusNode('div', 'No notes match the current filter.', false));
         return;
       }
       board.replaceChildren(
-        ...filtered.map((pin) => window.SiteApp.createPinCardElement(pin, (p) => lightbox.open(p)))
+        ...filtered.map((pin) => window.SiteApp.createNoteCardElement(pin, (p) => lightbox.open(p)))
       );
     }
 
     try {
-      const rawPins = await window.SiteApp.loadPins();
-      allPins = (Array.isArray(rawPins) ? rawPins : []).map((p) => ({
+      const rawPins = await window.SiteApp.loadNotes();
+      allNotes = (Array.isArray(rawPins) ? rawPins : []).map((p) => ({
         ...p,
-        type: window.SiteApp.ALLOWED_PIN_TYPES.has(p.type) ? p.type : 'note',
+        type: window.SiteApp.ALLOWED_NOTE_TYPES.has(p.type) ? p.type : 'note',
       }));
 
-      const typeBtns = document.querySelectorAll('[data-pin-type]');
+      const typeBtns = document.querySelectorAll('[data-note-type]');
       typeBtns.forEach((btn) => {
         btn.onclick = () => {
-          activeType = btn.dataset.pinType || 'all';
+          activeType = btn.dataset.noteType || 'all';
           typeBtns.forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
-          renderPins();
+          renderNotes();
         };
       });
 
       if (searchInput) {
         searchInput.oninput = (e) => {
           searchQuery = (e.target.value || '').trim().toLowerCase();
-          renderPins();
+          renderNotes();
         };
       }
 
-      renderPins();
+      renderNotes();
     } catch (err) {
-      if (board) board.replaceChildren(statusNode('div', `Could not load pins: ${err.message}`, true));
+      if (board) board.replaceChildren(statusNode('div', `Could not load notes: ${err.message}`, true));
     }
   }
 
@@ -189,9 +265,9 @@
 
   async function initReader(kind) {
     const isProject = kind === 'project';
-    const isReading = kind === 'reading-reflection';
-    const collection = isProject ? 'projects' : isReading ? 'reading-reflections' : 'essays';
-    const label = isProject ? 'Project' : isReading ? 'Reading Reflection' : 'Essay';
+    const isReading = kind === 'reading';
+    const collection = isProject ? 'projects' : isReading ? 'readings' : 'essays';
+    const label = isProject ? 'Project' : isReading ? 'Reading' : 'Essay';
     const grid = document.getElementById(`${kind}-grid`);
     const header = document.getElementById(`${kind}-header`);
     const { el } = window.SiteApp;
@@ -246,16 +322,18 @@
 
     const slug = getRequestedSlug();
     if (!slug) {
-      renderMissing(`No ${kind} specified. Choose a ${kind} from the archive.`);
+      const noun = isProject ? 'project' : isReading ? 'reading' : 'essay';
+      const article = isProject || isReading ? 'a' : 'an';
+      renderMissing(`No ${noun} specified. Choose ${article} ${noun} from the archive.`);
       return;
     }
 
     let currentEntry = null;
     try {
       const [readingRes, essaysRes, projectsRes] = await Promise.all([
-        window.GitHubBlog.loadReadingReflectionsIndex(siteConfig.github).catch((err) => {
+        window.GitHubBlog.loadReadingsIndex(siteConfig.github).catch((err) => {
           if (isReading) throw err;
-          return { readingReflections: [] };
+          return { readings: [] };
         }),
         window.GitHubBlog.loadEssaysIndex(siteConfig.github).catch((err) => {
           if (!isProject && !isReading) throw err;
@@ -267,7 +345,7 @@
         }),
       ]);
 
-      const allReading = (readingRes.readingReflections || []).map((r) => ({ ...r, _kind: 'reading-reflection' }));
+      const allReading = (readingRes.readings || []).map((r) => ({ ...r, _kind: 'reading' }));
       const allEssays = (essaysRes.essays || []).map((e) => ({ ...e, _kind: 'essay' }));
       const allProjects = (projectsRes.projects || []).map((p) => ({ ...p, _kind: 'project' }));
       const ownList = isProject ? allProjects : isReading ? allReading : allEssays;
@@ -289,7 +367,7 @@
       const rendered = window.ObsidianMarkdown.render(rawMarkdown, {
         essays: [...allReading, ...allEssays, ...allProjects],
         resolveWikiHref: (target) =>
-          `${target._kind === 'project' ? 'project' : target._kind === 'reading-reflection' ? 'reading-reflection' : 'essay'}.html?slug=${encodeURIComponent(target.slug)}`,
+          `${target._kind === 'project' ? 'project' : target._kind === 'reading' ? 'reading' : 'essay'}.html?slug=${encodeURIComponent(target.slug)}`,
         skipFirstH1: true,
       });
 
@@ -307,11 +385,11 @@
 
       if (titleEl) titleEl.textContent = title;
       if (dateEl) {
-        dateEl.textContent = date ? window.SiteApp.formatDateDot(date) : '—';
+        dateEl.textContent = date ? window.SiteApp.formatDate(date) : '—';
         if (date) dateEl.setAttribute('datetime', date);
       }
       renderLastEdited(editedEl, currentEntry.lastEdited, currentEntry.lastCommit, currentEntry.lastEditedSource);
-      if (readEl) readEl.textContent = `${readMins} min read · ${wordCount} words`;
+      if (readEl) readEl.textContent = `${readMins} min read · ${window.SiteApp.pluralize(wordCount, 'word', 'words')}`;
 
       if (isReading) {
         const readingPeriod =
@@ -320,9 +398,9 @@
           rendered.meta.period ||
           currentEntry.readingPeriod ||
           '';
-        const periodEl = document.getElementById('reading-reflection-period');
+        const periodEl = document.getElementById('reading-period');
         if (periodEl) {
-          periodEl.textContent = readingPeriod || '—';
+          periodEl.textContent = readingPeriod ? window.SiteApp.formatDate(readingPeriod) : '—';
         }
 
         const rawSources =
@@ -335,7 +413,11 @@
           : rawSources
           ? [String(rawSources).trim()]
           : [];
-        const sourcesEl = document.getElementById('reading-reflection-sources');
+        const sourcesLabelEl = document.getElementById('reading-sources-label');
+        if (sourcesLabelEl) {
+          sourcesLabelEl.textContent = sources.length === 1 ? 'Source' : 'Sources';
+        }
+        const sourcesEl = document.getElementById('reading-sources');
         if (sourcesEl) {
           if (sources.length === 0) {
             sourcesEl.textContent = '—';
@@ -413,7 +495,7 @@
             try {
               const md = await window.GitHubBlog.loadMarkdownFile(
                 other,
-                other._kind === 'project' ? 'projects' : other._kind === 'reading-reflection' ? 'reading-reflections' : 'essays',
+                other._kind === 'project' ? 'projects' : other._kind === 'reading' ? 'readings' : 'essays',
                 siteConfig.github
               );
               const matches = md.match(/\[\[([^\]]+)\]\]/g) || [];
@@ -431,7 +513,7 @@
             el(
               'aside',
               { class: 'backlinks-panel', 'aria-label': 'Linked mentions' },
-              el('div', { class: 'backlinks-panel__title' }, `Linked Mentions (${linking.length})`),
+              el('div', { class: 'backlinks-panel__title' }, `${linking.length === 1 ? 'Linked Mention' : 'Linked Mentions'} (${linking.length})`),
               el(
                 'ul',
                 { class: 'leader-list' },
@@ -443,11 +525,11 @@
                       'a',
                       {
                         class: 'leader-link',
-                        href: `${item._kind === 'project' ? 'project' : item._kind === 'reading-reflection' ? 'reading-reflection' : 'essay'}.html?slug=${encodeURIComponent(item.slug)}`,
+                        href: `${item._kind === 'project' ? 'project' : item._kind === 'reading' ? 'reading' : 'essay'}.html?slug=${encodeURIComponent(item.slug)}`,
                       },
                       el('span', { class: 'leader-title' }, item.title),
                       el('span', { class: 'leader-dash', 'aria-hidden': 'true' }),
-                      el('time', { class: 'leader-date', datetime: item.date || '' }, window.SiteApp.formatMonthYear(item.date))
+                      el('time', { class: 'leader-date', datetime: item.date || '' }, window.SiteApp.formatDate(item.date))
                     )
                   )
                 )
@@ -488,9 +570,9 @@
   function bootPage() {
     const page = document.body.dataset.page;
     if (page === 'home') initHome();
-    else if (page === 'reading-reflections' || page === 'essays' || page === 'projects') initArchive(page);
-    else if (page === 'pinboard') initPinboard();
-    else if (page === 'reading-reflection' || page === 'essay' || page === 'project') initReader(page);
+    else if (page === 'readings' || page === 'essays' || page === 'projects') initArchive(page);
+    else if (page === 'notes') initNotes();
+    else if (page === 'reading' || page === 'essay' || page === 'project') initReader(page);
   }
 
   document.addEventListener('DOMContentLoaded', bootPage);

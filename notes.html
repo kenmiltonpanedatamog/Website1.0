@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1e1e1e">
+  <title>Notes — Ken</title>
+  <meta name="description" content="Curated notes of notes, links, and visual references.">
+  <link rel="icon" href="assets/avatar.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="notes">
+  <main class="split-grid home-grid">
+    <!-- Identity & Bio (Kept on top) -->
+    <header class="split-grid__aside identity">
+      <div class="identity-top">
+        <img id="site-avatar" class="avatar" src="assets/avatar.svg" width="44" height="44" alt="Ken avatar">
+        <h1 id="site-name" class="site-title"><a href="index.html">Ken</a></h1>
+      </div>
+      <p id="site-subtitle" class="site-subtitle">Builder, thinker &amp; technologist</p>
+      <nav class="side-nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="projects.html">Projects</a>
+        <a href="readings.html">Readings</a>
+        <a href="essays.html">Essays</a>
+        <a href="notes.html" aria-current="page">Notes</a>
+      </nav>
+    </header>
+
+    <section id="bio-content" class="bio-content" aria-label="Introduction">
+      <p>Loading…</p>
+    </section>
+
+    <!-- Full Notes -->
+    <div class="split-grid__aside section-aside">
+      <h2 class="section-heading">Notes</h2>
+      <p id="notes-count" class="section-meta" aria-live="polite">Loading…</p>
+      <details id="notes-about" class="meta-details" hidden>
+        <summary class="meta-details__summary">About</summary>
+        <div id="notes-about-body" class="about-details__body"></div>
+      </details>
+    </div>
+
+    <section aria-label="Notes items">
+      <div class="note-controls">
+        <search>
+          <div class="note-search-row">
+            <label for="note-search" class="visually-hidden">Filter notes</label>
+            <input id="note-search" class="note-search-input" type="search" placeholder="Filter notes by title, note, or source…" autocomplete="off" spellcheck="false">
+          </div>
+        </search>
+
+        <div class="filter-group" role="group" aria-label="Filter by note type">
+          <button type="button" class="filter-btn" data-note-type="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-note-type="note" aria-pressed="false">Notes</button>
+          <button type="button" class="filter-btn" data-note-type="link" aria-pressed="false">Links</button>
+          <button type="button" class="filter-btn" data-note-type="image" aria-pressed="false">Images</button>
+        </div>
+      </div>
+
+      <div id="note-masonry" class="note-masonry">
+        <div class="status-box">Loading notes…</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span id="footer-note">Plain HTML, CSS &amp; JS. Synced from GitHub.</span>
+    <a id="footer-repo" href="https://github.com/kenmiltonpanedatamog/Website1.0" target="_blank" rel="noopener noreferrer">kenmiltonpanedatamog/Website1.0</a>
+  </footer>
+
+  <!-- Native Image Lightbox -->
+  <dialog id="media-lightbox" class="lightbox" closedby="any" aria-labelledby="lightbox-title">
+    <div class="lightbox__head">
+      <h2 id="lightbox-title" class="lightbox__title" data-lightbox-title>Image</h2>
+      <form method="dialog">
+        <button type="submit" class="lightbox__close" aria-label="Close image preview">Esc</button>
+      </form>
+    </div>
+    <img class="lightbox__img" data-lightbox-img src="" alt="">
+    <p class="lightbox__caption" data-lightbox-caption></p>
+  </dialog>
+
+  <script src="js/markdown.js"></script>
+  <script src="js/site.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

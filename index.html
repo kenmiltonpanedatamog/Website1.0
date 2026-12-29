@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#1e1e1e">
   <title>Ken</title>
-  <meta name="description" content="Personal website, essays and project notes synced from GitHub, and pinboard.">
+  <meta name="description" content="Personal website, essays and project notes synced from GitHub, and notes.">
   <link rel="icon" href="assets/avatar.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -21,10 +21,10 @@
       <p id="site-subtitle" class="site-subtitle">Builder, thinker &amp; technologist</p>
       <nav class="side-nav" aria-label="Primary">
         <a href="index.html" aria-current="page">Home</a>
-        <a href="reading-reflections.html">Reading Reflections</a>
-        <a href="essays.html">Essays</a>
         <a href="projects.html">Projects</a>
-        <a href="pinboard.html">Pinboard</a>
+        <a href="readings.html">Readings</a>
+        <a href="essays.html">Essays</a>
+        <a href="notes.html">Notes</a>
       </nav>
     </header>
 
@@ -32,27 +32,7 @@
       <p>Loading…</p>
     </section>
 
-    <!-- Reading Reflections (Homepage preview capped to 10) -->
-    <div id="reading-reflections" class="split-grid__aside section-aside">
-      <h2 class="section-heading"><a class="section-heading-link" href="reading-reflections.html">Reading Reflections</a></h2>
-      <a href="reading-reflections.html" class="section-action">View all reflections →</a>
-    </div>
-
-    <ul id="reading-reflections-list" class="leader-list" aria-label="Reading Reflections">
-      <li class="status-box">Loading reading reflections…</li>
-    </ul>
-
-    <!-- Essays (Homepage preview capped to 10) -->
-    <div id="essays" class="split-grid__aside section-aside">
-      <h2 class="section-heading"><a class="section-heading-link" href="essays.html">Essays</a></h2>
-      <a href="essays.html" class="section-action">View all essays →</a>
-    </div>
-
-    <ul id="essays-list" class="leader-list" aria-label="Essays">
-      <li class="status-box">Loading essays…</li>
-    </ul>
-
-    <!-- Projects (Displays all added projects) -->
+    <!-- Projects (Pinned projects in custom order) -->
     <div id="projects" class="split-grid__aside section-aside">
       <h2 class="section-heading"><a class="section-heading-link" href="projects.html">Projects</a></h2>
       <a href="projects.html" class="section-action">View all projects →</a>
@@ -62,14 +42,34 @@
       <li class="status-box">Loading projects…</li>
     </ul>
 
-    <!-- Pinboard Preview (Strictly pins pinned to homepage) -->
-    <div id="pinboard" class="split-grid__aside section-aside">
-      <h2 class="section-heading"><a class="section-heading-link" href="pinboard.html">Pinboard</a></h2>
-      <a href="pinboard.html" class="section-action">View full board →</a>
+    <!-- Readings (Homepage preview capped to 5) -->
+    <div id="readings" class="split-grid__aside section-aside">
+      <h2 class="section-heading"><a class="section-heading-link" href="readings.html">Readings</a></h2>
+      <a href="readings.html" class="section-action">View all readings →</a>
     </div>
 
-    <div id="pin-preview-grid" class="pin-preview-grid" aria-label="Pinned notes and references">
-      <div class="status-box">Loading pins…</div>
+    <ul id="readings-list" class="leader-list" aria-label="Readings">
+      <li class="status-box">Loading readings…</li>
+    </ul>
+
+    <!-- Essays (Homepage preview capped to 5) -->
+    <div id="essays" class="split-grid__aside section-aside">
+      <h2 class="section-heading"><a class="section-heading-link" href="essays.html">Essays</a></h2>
+      <a href="essays.html" class="section-action">View all essays →</a>
+    </div>
+
+    <ul id="essays-list" class="leader-list" aria-label="Essays">
+      <li class="status-box">Loading essays…</li>
+    </ul>
+
+    <!-- Notes Preview (Strictly pins pinned to homepage) -->
+    <div id="notes" class="split-grid__aside section-aside">
+      <h2 class="section-heading"><a class="section-heading-link" href="notes.html">Notes</a></h2>
+      <a href="notes.html" class="section-action">View all notes →</a>
+    </div>
+
+    <div id="note-preview-grid" class="note-preview-grid" aria-label="Pinned notes and references">
+      <div class="status-box">Loading notes…</div>
     </div>
   </main>
 
@@ -79,7 +79,7 @@
   </footer>
 
   <!-- Native Image Lightbox -->
-  <dialog id="pin-lightbox" class="lightbox" closedby="any" aria-labelledby="lightbox-title">
+  <dialog id="media-lightbox" class="lightbox" closedby="any" aria-labelledby="lightbox-title">
     <div class="lightbox__head">
       <h2 id="lightbox-title" class="lightbox__title" data-lightbox-title>Image</h2>
       <form method="dialog">

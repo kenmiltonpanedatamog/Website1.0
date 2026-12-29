@@ -59,20 +59,20 @@
     const path =
       collection === 'projects'
         ? gh.projectsPath || 'projects'
-        : collection === 'reading-reflections'
-        ? gh.readingReflectionsPath || 'reading-reflections'
+        : collection === 'readings'
+        ? gh.readingsPath || 'readings'
         : gh.essaysPath || 'essays';
     return { owner, repo, branch, path };
   }
 
   function getListKey(collection) {
     if (collection === 'projects') return 'projects';
-    if (collection === 'reading-reflections') return 'readingReflections';
+    if (collection === 'readings') return 'readings';
     return 'essays';
   }
 
   /**
-   * Fetch collection index ('reading-reflections', 'essays', or 'projects') from local/Pages manifest first,
+   * Fetch collection index ('readings', 'essays', or 'projects') from local/Pages manifest first,
    * falling back to live GitHub REST API if unavailable or when forceLive is true.
    */
   async function loadCollectionIndex(collection, githubConfig, options) {
@@ -156,8 +156,9 @@
         };
         if (collection === 'projects') {
           item.link = meta.link ? String(meta.link) : meta.url ? String(meta.url) : '';
+          item.pinned = Boolean(meta.pinned);
         }
-        if (collection === 'reading-reflections') {
+        if (collection === 'readings') {
           item.readingPeriod = meta.readingPeriod
             ? String(meta.readingPeriod)
             : meta.reading_period
@@ -189,8 +190,8 @@
     };
   }
 
-  async function loadReadingReflectionsIndex(githubConfig, options) {
-    return loadCollectionIndex('reading-reflections', githubConfig, options);
+  async function loadReadingsIndex(githubConfig, options) {
+    return loadCollectionIndex('readings', githubConfig, options);
   }
 
   async function loadEssaysIndex(githubConfig, options) {
@@ -220,8 +221,8 @@
     return fetchText(rawUrl);
   }
 
-  async function loadReadingReflectionMarkdown(entry, githubConfig, options) {
-    return loadMarkdownFile(entry, 'reading-reflections', githubConfig, options);
+  async function loadReadingMarkdown(entry, githubConfig, options) {
+    return loadMarkdownFile(entry, 'readings', githubConfig, options);
   }
 
   async function loadEssayMarkdown(essayEntry, githubConfig, options) {
@@ -248,11 +249,11 @@
 
   global.GitHubBlog = {
     loadCollectionIndex,
-    loadReadingReflectionsIndex,
+    loadReadingsIndex,
     loadEssaysIndex,
     loadProjectsIndex,
     loadMarkdownFile,
-    loadReadingReflectionMarkdown,
+    loadReadingMarkdown,
     loadEssayMarkdown,
     loadProjectMarkdown,
     fetchLiveLastEdited,

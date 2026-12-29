@@ -17,25 +17,28 @@
         <span id="back-owner-name">Ken</span>
       </a>
       <h1 id="project-title">Loading…</h1>
-      <dl class="essay-meta">
-        <div class="essay-meta__group">
-          <dt>Date</dt>
-          <dd><time id="project-date">—</time></dd>
-        </div>
-        <div class="essay-meta__group">
-          <dt>Last edited</dt>
-          <dd id="project-last-edited">—</dd>
-        </div>
-        <div id="project-link-group" class="essay-meta__group" hidden>
-          <dt>Project link</dt>
-          <dd><a id="project-link" class="project-meta-link" href="#">—</a></dd>
-        </div>
-        <div class="essay-meta__group">
-          <dt>Length</dt>
-          <dd id="project-read-time">—</dd>
-        </div>
-      </dl>
-      <button id="refresh-meta-btn" type="button" class="section-action" style="margin-block-start: 0.5rem;">↻ Check GitHub metadata</button>
+      <details class="meta-details">
+        <summary class="meta-details__summary">Details</summary>
+        <dl class="essay-meta">
+          <div class="essay-meta__group">
+            <dt>Date</dt>
+            <dd><time id="project-date">—</time></dd>
+          </div>
+          <div class="essay-meta__group">
+            <dt>Last edited</dt>
+            <dd id="project-last-edited">—</dd>
+          </div>
+          <div id="project-link-group" class="essay-meta__group" hidden>
+            <dt>Project link</dt>
+            <dd><a id="project-link" class="project-meta-link" href="#">—</a></dd>
+          </div>
+          <div class="essay-meta__group">
+            <dt>Length</dt>
+            <dd id="project-read-time">—</dd>
+          </div>
+        </dl>
+        <button id="refresh-meta-btn" type="button" class="section-action" style="margin-block-start: 0.5rem;">↻ Check GitHub metadata</button>
+      </details>
     </header>
 
     <div class="status-box">Loading project…</div>

@@ -11,7 +11,7 @@
     '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>' +
     '</svg>';
 
-  const ALLOWED_PIN_TYPES = new Set(['note', 'link', 'image']);
+  const ALLOWED_NOTE_TYPES = new Set(['note', 'link', 'image']);
 
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
@@ -40,29 +40,99 @@
   }
 
   const loadSiteConfig = () => fetchJson('data/site.json');
-  const loadPins = () => fetchJson('data/pins.json');
+  const loadNotes = () => fetchJson('data/notes.json');
+
+  const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function parseIsoDateParts(raw) {
+    const m = String(raw || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    const day = Number(m[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    return { year, month, day };
+  }
+
+  function formatDate(dateStr) {
+    const raw = String(dateStr || '').trim();
+    if (!raw) return '';
+
+    const rangeMatch = raw.match(/^(\d{4}-\d{2}-\d{2})\s*(?:to|\.\.|-|–|—)\s*(\d{4}-\d{2}-\d{2})$/i);
+    if (rangeMatch) {
+      const start = parseIsoDateParts(rangeMatch[1]);
+      const end = parseIsoDateParts(rangeMatch[2]);
+      if (start && end) {
+        const sm = MONTH_NAMES[start.month - 1];
+        const em = MONTH_NAMES[end.month - 1];
+        if (start.year === end.year && start.month === end.month) {
+          return start.day === end.day
+            ? `${sm} ${start.day}, ${start.year}`
+            : `${sm} ${start.day}-${end.day}, ${start.year}`;
+        }
+        if (start.year === end.year) {
+          return `${sm} ${start.day} - ${em} ${end.day}, ${start.year}`;
+        }
+        return `${sm} ${start.day}, ${start.year} - ${em} ${end.day}, ${end.year}`;
+      }
+    }
+
+    const single = parseIsoDateParts(raw.slice(0, 10));
+    if (single && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
+      return `${MONTH_NAMES[single.month - 1]} ${single.day}, ${single.year}`;
+    }
+
+    return raw;
+  }
 
   function formatMonthYear(dateStr) {
-    const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    return m ? `${m[2]}.${m[1]}` : String(dateStr || '');
+    return formatDate(dateStr);
   }
 
   function formatDateDot(dateStr) {
-    const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    return m ? `${m[2]}.${m[3]}.${m[1]}` : String(dateStr || '');
+    return formatDate(dateStr);
   }
 
   function formatTimestamp(isoStr) {
     if (!isoStr) return '—';
     const d = new Date(isoStr);
     if (Number.isNaN(d.getTime())) return String(isoStr);
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat('en-US', {
       year: 'numeric',
       month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
+      day: 'numeric',
+      hour: 'numeric',
       minute: '2-digit',
     }).format(d);
+  }
+
+  function pluralize(count, singular, plural) {
+    const n = Number(count) || 0;
+    return `${n} ${n === 1 ? singular : (plural || `${singular}s`)}`;
+  }
+
+  function orderItems(items, orderKeys, keyField) {
+    const list = Array.isArray(items) ? items.slice() : [];
+    if (!Array.isArray(orderKeys) || orderKeys.length === 0) return list;
+    const field = keyField || 'slug';
+    const map = new Map();
+    for (const item of list) {
+      if (item && item[field] !== undefined) map.set(String(item[field]), item);
+    }
+    const ordered = [];
+    const seen = new Set();
+    for (const key of orderKeys) {
+      const k = String(key);
+      if (map.has(k) && !seen.has(k)) {
+        ordered.push(map.get(k));
+        seen.add(k);
+      }
+    }
+    for (const item of list) {
+      const k = item && item[field] !== undefined ? String(item[field]) : '';
+      if (!seen.has(k)) ordered.push(item);
+    }
+    return ordered;
   }
 
   function formatDisplayUrl(rawUrl) {
@@ -249,11 +319,11 @@
         {
           class: 'leader-link',
           href: `${hrefBase}?slug=${encodeURIComponent(item.slug)}`,
-          title: item.lastEdited ? `Published ${item.date} · Last edited ${formatTimestamp(item.lastEdited)}` : undefined,
+          title: item.lastEdited ? `Published ${formatDate(item.date)} · Last edited ${formatTimestamp(item.lastEdited)}` : undefined,
         },
         el('span', { class: 'leader-title' }, item.title),
         el('span', { class: 'leader-dash', 'aria-hidden': 'true' }),
-        el('time', { class: 'leader-date', datetime: item.date || '' }, formatMonthYear(item.date))
+        el('time', { class: 'leader-date', datetime: item.date || '' }, formatDate(item.date))
       );
       const summaryNode = showSummary && item.summary ? el('p', { class: 'project-desc' }, item.summary) : null;
       return el('li', { class: itemClass }, a, summaryNode);
@@ -261,11 +331,11 @@
     listEl.replaceChildren(...nodes);
   }
 
-  function renderReadingReflectionsList(listEl, items, limit) {
+  function renderReadingsList(listEl, items, limit) {
     renderLeaderList(listEl, items, {
-      hrefBase: 'reading-reflection.html',
+      hrefBase: 'reading.html',
       itemClass: 'leader-item',
-      emptyText: 'No reading reflections published yet.',
+      emptyText: 'No readings published yet.',
       showSummary: false,
       limit,
     });
@@ -281,26 +351,28 @@
     });
   }
 
-  function renderProjectsList(listEl, projects) {
+  function renderProjectsList(listEl, projects, options) {
+    const opts = options || {};
     renderLeaderList(listEl, projects, {
       hrefBase: 'project.html',
       itemClass: 'project-item',
-      emptyText: 'No projects published yet.',
+      emptyText: opts.emptyText || 'No projects published yet.',
       showSummary: true,
+      limit: opts.limit,
     });
   }
 
   /**
-   * Renders a Pinboard card (types strictly: note, link, image; no tags).
+   * Renders a Notes card (types strictly: note, link, image; no tags).
    */
-  function createPinCardElement(pin, onImageClick) {
-    const pinType = ALLOWED_PIN_TYPES.has(pin.type) ? pin.type : 'note';
+  function createNoteCardElement(pin, onImageClick) {
+    const pinType = ALLOWED_NOTE_TYPES.has(pin.type) ? pin.type : 'note';
     const children = [
       el(
         'div',
-        { class: 'pin-card__head' },
-        el('span', { class: 'pin-type-badge' }, pinType),
-        pin.date ? el('time', { datetime: pin.date }, formatDateDot(pin.date)) : null
+        { class: 'note-card__head' },
+        el('span', { class: 'note-type-badge' }, pinType),
+        pin.date ? el('time', { datetime: pin.date }, formatDate(pin.date)) : null
       ),
     ];
 
@@ -317,7 +389,7 @@
             `<span>${global.ObsidianMarkdown.escapeHtml(pin.title)}</span>`,
         });
       }
-      children.push(el('h3', { class: 'pin-card__title' }, titleContent));
+      children.push(el('h3', { class: 'note-card__title' }, titleContent));
     }
 
     if (pin.image) {
@@ -326,23 +398,23 @@
           'button',
           {
             type: 'button',
-            class: 'pin-card__media',
-            'aria-label': `Inspect image: ${pin.title || 'Pin image'}`,
+            class: 'note-card__media',
+            'aria-label': `Inspect image: ${pin.title || 'Note image'}`,
             onclick: typeof onImageClick === 'function' ? () => onImageClick(pin) : undefined,
           },
           el('img', {
             src: global.ObsidianMarkdown.sanitizeUrl(pin.image),
-            alt: pin.title || 'Pinned visual',
+            alt: pin.title || 'Pinned note',
             loading: 'lazy',
           })
         )
       );
     }
 
-    if (pin.body) children.push(el('p', { class: 'pin-card__body' }, pin.body));
-    if (pin.source) children.push(el('div', { class: 'pin-card__source' }, pin.source));
+    if (pin.body) children.push(el('p', { class: 'note-card__body' }, pin.body));
+    if (pin.source) children.push(el('div', { class: 'note-card__source' }, pin.source));
 
-    return el('article', { class: `pin-card pin-card--${pinType}` }, children);
+    return el('article', { class: `note-card note-card--${pinType}` }, children);
   }
 
   /**
@@ -417,22 +489,25 @@
 
   global.SiteApp = {
     LINK_ICON_SVG,
-    ALLOWED_PIN_TYPES,
+    ALLOWED_NOTE_TYPES,
     el,
     loadSiteConfig,
-    loadPins,
+    loadNotes,
+    formatDate,
     formatMonthYear,
     formatDateDot,
     formatTimestamp,
     formatDisplayUrl,
+    pluralize,
+    orderItems,
     renderBioParagraph,
     createBioImageFigure,
     renderBioContent,
     renderIdentityAndBio,
-    renderReadingReflectionsList,
+    renderReadingsList,
     renderEssaysList,
     renderProjectsList,
-    createPinCardElement,
+    createNoteCardElement,
     enableDialogLightDismiss,
     setupLightbox,
     renderFooter,

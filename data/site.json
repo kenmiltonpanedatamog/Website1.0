@@ -7,7 +7,7 @@
     "owner": "kenmiltonpanedatamog",
     "repo": "Website1.0",
     "branch": "main",
-    "readingReflectionsPath": "reading-reflections",
+    "readingsPath": "readings",
     "essaysPath": "essays",
     "projectsPath": "projects"
   },
@@ -26,5 +26,19 @@
       "url": "https://www.instagram.com/superuserken"
     }
   ],
-  "footerNote": "keep evolving"
+  "footerNote": "keep evolving",
+  "projectOrder": {
+    "pinned": [
+      "2026-12-27-quicknote"
+    ],
+    "all": [
+      "2026-12-27-quicknote"
+    ]
+  },
+  "sectionAbout": {
+    "projects": "",
+    "readings": "This section contains essays about the papers, articles, and books that I've read that is related to technology. The essays are not an attempt to explain the sources nor serve as a professional commentary, they only serve as a way for me to reflect on what I just read. I may not even attempt to steer the essay in a technical direction, as I like my essays to reflect on our humanity.\n\nFor any reading to qualify and be added here, they must fulfill the following criteria:\n\n- I must have read (not necessarily understood everything) the source/s from start to finish. I cannot skip chapters or sections.\n- I must have wrote a reflective or commentary essay without the use of any generative AI, including grammar checking, with the exception of automated spelling corrections. Generative AI includes summaries, even human written, to prevent other's influencing my understanding. I can use Search Engines (which has some AI in it technically) to search for definitions and concepts to verify my understanding.\n- I must consider the source good and can recommend others to read it, if I read a source which I deem bad, I will not even write about it.\n\nEssays will reflect on a single source or a set of related source (in rare occasions), I may reference other sources I've already read or links to resources but those sources will not be part of the reflection. I will not update my writings once published, but I may add disclaimers in the future if something I wrote somehow is dangerous. I may delete though. Opinions, ideas, and understanding are constantly evolving, so take my writings with a grain of salt and don't consider them as a reflection of my current character nor abilities.\n\nEntries will purely be per re-read after publishing. So I might reflect on a single source some time in the future.",
+    "essays": "",
+    "notes": ""
+  }
 }
