@@ -1,11 +1,41 @@
 {
-  "generatedAt": "2026-12-29T16:35:52Z",
+  "generatedAt": "2027-01-01T02:05:35Z",
   "repo": {
     "owner": "kenmiltonpanedatamog",
     "name": "Website1.0",
     "branch": "main"
   },
   "readings": [
+    {
+      "slug": "2026-12-31-on-information",
+      "file": "readings/2026-12-31-on-information.md",
+      "title": "On 'Information'",
+      "date": "2026-12-31",
+      "lastEdited": "2027-01-01T10:05:35+08:00",
+      "lastEditedSource": "git",
+      "lastCommit": "1cace30",
+      "summary": "What is information? Sutton say its the mind. The mind, accordingly, is defined as computational (rather than material) and purposive.",
+      "wordCount": 274,
+      "readingPeriod": "Dec 31, 2026",
+      "sources": [
+        "http://www.incompleteideas.net/IncIdeas/Information.html"
+      ]
+    },
+    {
+      "slug": "2026-12-31-on-the-bitter-lesson",
+      "file": "readings/2026-12-31-on-the-bitter-lesson.md",
+      "title": "On 'The Bitter Lesson'",
+      "date": "2026-12-31",
+      "lastEdited": "2027-01-01T10:05:35+08:00",
+      "lastEditedSource": "git",
+      "lastCommit": "1cace30",
+      "summary": "Computers work differently than human brain. It is better in doing exactly one thing, that is, following instructions. The instructions or methods we use to…",
+      "wordCount": 277,
+      "readingPeriod": "Dec 31, 2026",
+      "sources": [
+        "http://www.incompleteideas.net/IncIdeas/BitterLesson.html"
+      ]
+    },
     {
       "slug": "2026-12-29-on-a-sonnet-for-another-machine",
       "file": "readings/2026-12-29-on-a-sonnet-for-another-machine.md",
