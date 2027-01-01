@@ -215,7 +215,7 @@
       if (match) {
         const href = typeof ctx.resolveWikiHref === 'function'
           ? ctx.resolveWikiHref(match)
-          : `essay.html?slug=${encodeURIComponent(match.slug)}`;
+          : `essay?slug=${encodeURIComponent(match.slug)}`;
         return hold(`<a class="wikilink" href="${escapeHtml(href)}">${label}</a>`);
       }
       return hold(`<span class="wikilink--unresolved" title="Unpublished note">${label}</span>`);

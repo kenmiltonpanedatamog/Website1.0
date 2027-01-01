@@ -6,6 +6,15 @@
 (function () {
   'use strict';
 
+  // Keep address bar free of .html extensions on GitHub Pages
+  if (location.protocol !== 'file:') {
+    if (location.pathname.endsWith('/index.html')) {
+      history.replaceState(null, '', location.pathname.slice(0, -10) + location.search + location.hash);
+    } else if (location.pathname.endsWith('.html')) {
+      history.replaceState(null, '', location.pathname.slice(0, -5) + location.search + location.hash);
+    }
+  }
+
   const HOME_LIMIT = 5;
   const FALLBACK_SITE = {
     name: 'Ken',
@@ -367,7 +376,7 @@
       const rendered = window.ObsidianMarkdown.render(rawMarkdown, {
         essays: [...allReading, ...allEssays, ...allProjects],
         resolveWikiHref: (target) =>
-          `${target._kind === 'project' ? 'project' : target._kind === 'reading' ? 'reading' : 'essay'}.html?slug=${encodeURIComponent(target.slug)}`,
+          `${target._kind === 'project' ? 'project' : target._kind === 'reading' ? 'reading' : 'essay'}?slug=${encodeURIComponent(target.slug)}`,
         skipFirstH1: true,
       });
 
@@ -525,7 +534,7 @@
                       'a',
                       {
                         class: 'leader-link',
-                        href: `${item._kind === 'project' ? 'project' : item._kind === 'reading' ? 'reading' : 'essay'}.html?slug=${encodeURIComponent(item.slug)}`,
+                        href: `${item._kind === 'project' ? 'project' : item._kind === 'reading' ? 'reading' : 'essay'}?slug=${encodeURIComponent(item.slug)}`,
                       },
                       el('span', { class: 'leader-title' }, item.title),
                       el('span', { class: 'leader-dash', 'aria-hidden': 'true' }),

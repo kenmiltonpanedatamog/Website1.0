@@ -333,7 +333,7 @@
 
   function renderReadingsList(listEl, items, limit) {
     renderLeaderList(listEl, items, {
-      hrefBase: 'reading.html',
+      hrefBase: 'reading',
       itemClass: 'leader-item',
       emptyText: 'No readings published yet.',
       showSummary: false,
@@ -343,7 +343,7 @@
 
   function renderEssaysList(listEl, essays, limit) {
     renderLeaderList(listEl, essays, {
-      hrefBase: 'essay.html',
+      hrefBase: 'essay',
       itemClass: 'leader-item',
       emptyText: 'No essays published yet.',
       showSummary: false,
@@ -354,7 +354,7 @@
   function renderProjectsList(listEl, projects, options) {
     const opts = options || {};
     renderLeaderList(listEl, projects, {
-      hrefBase: 'project.html',
+      hrefBase: 'project',
       itemClass: 'project-item',
       emptyText: opts.emptyText || 'No projects published yet.',
       showSummary: true,
