@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +25,7 @@ ESSAYS_INDEX_PATH = ESSAYS_DIR / "index.json"
 PROJECTS_DIR = REPO_ROOT / "projects"
 PROJECTS_INDEX_PATH = PROJECTS_DIR / "index.json"
 SITE_CONFIG_PATH = REPO_ROOT / "data" / "site.json"
+FEED_PATH = REPO_ROOT / "feed.xml"
 
 DEFAULT_REPO = {
     "owner": "kenmiltonpanedatamog",
@@ -273,6 +275,18 @@ def count_words(body: str) -> int:
     return len(re.findall(r"\b[\w'-]+\b", strip_markdown(cleaned)))
 
 
+def extract_wikilinks(body: str) -> list[str]:
+    seen: set[str] = set()
+    targets: list[str] = []
+    for raw in re.findall(r"\[\[([^\]]+)\]\]", body):
+        target = raw.split("|", 1)[0].strip()
+        key = target.lower()
+        if target and key not in seen:
+            seen.add(key)
+            targets.append(target)
+    return targets
+
+
 def get_git_metadata(rel_path: str) -> tuple[str, str] | None:
     try:
         proc = subprocess.run(
@@ -369,6 +383,7 @@ def read_collection_record(
         "lastCommit": last_commit,
         "summary": summary,
         "wordCount": count_words(body),
+        "links": extract_wikilinks(body),
     }
     if include_draft_field:
         record["draft"] = draft
@@ -483,6 +498,56 @@ def build_collection_index(
     return True, len(items), stdout_lines, stderr_lines
 
 
+def build_atom_feed(all_items: list[dict[str, Any]]) -> str:
+    repo = load_repo_metadata()
+    base_url = f"https://{repo['owner']}.github.io/{repo['name']}/"
+    site_title = "Ken"
+    if SITE_CONFIG_PATH.is_file():
+        try:
+            site_data = json.loads(SITE_CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(site_data.get("siteTitle"), str) and site_data["siteTitle"].strip():
+                site_title = site_data["siteTitle"].strip()
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    sorted_items = sort_collection_records([dict(item) for item in all_items])
+    updated_at = (
+        sorted_items[0]["lastEdited"]
+        if sorted_items and sorted_items[0].get("lastEdited")
+        else datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    )
+
+    entries: list[str] = []
+    for item in sorted_items:
+        route = item.get("_route", "essay")
+        entry_url = f"{base_url}{route}?slug={item['slug']}"
+        entry_updated = item.get("lastEdited") or f"{item['date']}T00:00:00Z"
+        summary = item.get("summary") or ""
+        entries.append(
+            "  <entry>\n"
+            f"    <title>{xml_escape(item['title'])}</title>\n"
+            f"    <id>{xml_escape(entry_url)}</id>\n"
+            f"    <link href=\"{xml_escape(entry_url)}\" />\n"
+            f"    <published>{xml_escape(item['date'] + 'T00:00:00Z')}</published>\n"
+            f"    <updated>{xml_escape(entry_updated)}</updated>\n"
+            f"    <category term=\"{xml_escape(route)}\" />\n"
+            f"    <summary>{xml_escape(summary)}</summary>\n"
+            "  </entry>"
+        )
+
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<feed xmlns="http://www.w3.org/2005/Atom">\n'
+        f"  <title>{xml_escape(site_title)}</title>\n"
+        f"  <id>{xml_escape(base_url)}</id>\n"
+        f"  <link href=\"{xml_escape(base_url)}\" />\n"
+        f"  <link href=\"{xml_escape(base_url + 'feed.xml')}\" rel=\"self\" />\n"
+        f"  <updated>{xml_escape(updated_at)}</updated>\n"
+        + ("\n".join(entries) + "\n" if entries else "")
+        + "</feed>\n"
+    )
+
+
 def build_all_indexes(
     *, include_drafts: bool = False, skip_invalid: bool = False
 ) -> dict[str, Any]:
@@ -490,6 +555,8 @@ def build_all_indexes(
     stdout_lines: list[str] = []
     stderr_lines: list[str] = []
     counts: dict[str, int] = {}
+    feed_items: list[dict[str, Any]] = []
+    route_map = {"readings": "reading", "essays": "essay", "projects": "project"}
 
     for key in ("readings", "essays", "projects"):
         ok, count, out, err = build_collection_index(
@@ -499,6 +566,19 @@ def build_all_indexes(
         counts[key] = count
         stdout_lines.extend(out)
         stderr_lines.extend(err)
+        if ok:
+            spec = COLLECTIONS[key]
+            try:
+                idx_data = json.loads(spec["index_path"].read_text(encoding="utf-8"))
+                for item in idx_data.get(spec["list_key"], []):
+                    feed_items.append({**item, "_route": route_map[key]})
+            except (OSError, json.JSONDecodeError):
+                pass
+
+    if all_ok:
+        FEED_PATH.write_text(build_atom_feed(feed_items), encoding="utf-8")
+        noun = "entry" if len(feed_items) == 1 else "entries"
+        stdout_lines.append(f"Wrote {FEED_PATH} with {len(feed_items)} {noun}.")
 
     return {
         "ok": all_ok,

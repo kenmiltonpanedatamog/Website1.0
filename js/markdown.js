@@ -43,6 +43,13 @@
       .replace(/\s+/g, '-') || 'section';
   }
 
+  function uniqueHeadingId(text, ctx) {
+    const base = slugifyHeading(text);
+    const count = (ctx.usedHeadingIds.get(base) || 0) + 1;
+    ctx.usedHeadingIds.set(base, count);
+    return count === 1 ? base : `${base}-${count}`;
+  }
+
   function parseFrontmatter(raw) {
     const text = String(raw || '').replace(/\r\n/g, '\n');
     const match = text.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
@@ -325,6 +332,7 @@
       essayLookup: buildEssayLookup(opts.essays || []),
       resolveWikiHref: opts.resolveWikiHref,
       footnoteOrder: [],
+      usedHeadingIds: new Map(),
     };
 
     const htmlParts = [];
@@ -378,7 +386,7 @@
         const text = hMatch[2].replace(/\s+#*\s*$/, '').trim();
         i++;
         if (!text) continue;
-        const id = slugifyHeading(text);
+        const id = uniqueHeadingId(text, ctx);
         if (level === 1 && opts.skipFirstH1) continue;
         // Tercek signature: H2 automatically lands in left side-margin column!
         if (level === 2 && !opts.plainHeadings) {

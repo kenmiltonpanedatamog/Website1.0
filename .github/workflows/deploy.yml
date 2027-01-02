@@ -31,7 +31,7 @@ jobs:
         run: |
           rm -rf _site
           mkdir -p _site
-          for file in index.html projects.html project.html readings.html reading.html essays.html essay.html notes.html .nojekyll; do
+          for file in index.html projects.html project.html readings.html reading.html essays.html essay.html notes.html 404.html feed.xml .nojekyll; do
             if [ -e "$file" ]; then
               cp "$file" _site/
             fi

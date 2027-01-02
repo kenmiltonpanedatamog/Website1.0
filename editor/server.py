@@ -14,6 +14,8 @@ import mimetypes
 import os
 from pathlib import Path
 import re
+import secrets
+import struct
 import subprocess
 import sys
 import threading
@@ -447,10 +449,197 @@ def validate_notes_payload(payload: Any) -> list[dict[str, Any]]:
     return cleaned
 
 
+_PNG_KEEP_CHUNKS = {
+    b"IHDR", b"PLTE", b"IDAT", b"IEND",
+    b"tRNS", b"gAMA", b"cHRM", b"sRGB", b"bKGD", b"pHYs",
+    b"acTL", b"fcTL", b"fdAT",
+}
+
+
+def strip_jpeg_metadata(data: bytes) -> bytes:
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
+        return data
+    out = bytearray(b"\xff\xd8")
+    i = 2
+    n = len(data)
+    while i < n:
+        if data[i] != 0xFF:
+            return data
+        while i < n and data[i] == 0xFF:
+            i += 1
+        if i >= n:
+            break
+        marker = data[i]
+        i += 1
+        # Start of Scan: copy remainder verbatim
+        if marker == 0xDA:
+            out.extend((0xFF, marker))
+            out.extend(data[i:])
+            return bytes(out)
+        # End of Image
+        if marker == 0xD9:
+            out.extend((0xFF, marker))
+            return bytes(out)
+        # Standalone markers without length
+        if marker == 0x01 or 0xD0 <= marker <= 0xD7:
+            out.extend((0xFF, marker))
+            continue
+        if i + 2 > n:
+            return data
+        seg_len = struct.unpack(">H", data[i : i + 2])[0]
+        if seg_len < 2 or i + seg_len > n:
+            return data
+        # Drop APP1-APP15 (EXIF, XMP, IPTC, ICC, etc.) and COM
+        if not (0xE1 <= marker <= 0xEF or marker == 0xFE):
+            out.extend((0xFF, marker))
+            out.extend(data[i : i + seg_len])
+        i += seg_len
+    return bytes(out)
+
+
+def strip_png_metadata(data: bytes) -> bytes:
+    sig = b"\x89PNG\r\n\x1a\n"
+    if len(data) < 8 or data[:8] != sig:
+        return data
+    out = bytearray(sig)
+    i = 8
+    n = len(data)
+    while i + 8 <= n:
+        length = struct.unpack(">I", data[i : i + 4])[0]
+        chunk_type = data[i + 4 : i + 8]
+        chunk_end = i + 12 + length
+        if chunk_end > n:
+            return data
+        if chunk_type in _PNG_KEEP_CHUNKS:
+            out.extend(data[i:chunk_end])
+        i = chunk_end
+        if chunk_type == b"IEND":
+            break
+    return bytes(out)
+
+
+def strip_webp_metadata(data: bytes) -> bytes:
+    if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        return data
+    body = bytearray()
+    i = 12
+    n = len(data)
+    while i + 8 <= n:
+        fourcc = data[i : i + 4]
+        size = struct.unpack("<I", data[i + 4 : i + 8])[0]
+        payload_start = i + 8
+        payload_end = payload_start + size
+        if payload_end > n:
+            return data
+        padded_end = payload_end + (size & 1)
+        if fourcc not in (b"EXIF", b"XMP "):
+            chunk = bytearray(data[i : min(padded_end, n)])
+            if fourcc == b"VP8X" and size >= 1:
+                # Clear EXIF (0x08) and XMP (0x04) metadata flags
+                chunk[8] &= ~0x0C
+            body.extend(chunk)
+        i = padded_end
+    out = bytearray(b"RIFF")
+    out.extend(struct.pack("<I", 4 + len(body)))
+    out.extend(b"WEBP")
+    out.extend(body)
+    return bytes(out)
+
+
+def strip_gif_metadata(data: bytes) -> bytes:
+    if len(data) < 13 or data[:6] not in (b"GIF87a", b"GIF89a"):
+        return data
+    packed = data[10]
+    pos = 13
+    if packed & 0x80:
+        gct_size = 3 * (2 ** ((packed & 0x07) + 1))
+        pos += gct_size
+    if pos > len(data):
+        return data
+    out = bytearray(data[:pos])
+    n = len(data)
+    while pos < n:
+        intro = data[pos]
+        if intro == 0x3B:  # Trailer
+            out.append(0x3B)
+            break
+        if intro == 0x21:  # Extension
+            if pos + 2 > n:
+                return data
+            label = data[pos + 1]
+            ext_start = pos
+            pos += 2
+            is_xmp = False
+            if label == 0xFF and pos < n and data[pos] == 11:
+                if data[pos + 1 : pos + 12] == b"XMP DataXMP":
+                    is_xmp = True
+            while pos < n:
+                sub_len = data[pos]
+                pos += 1
+                if sub_len == 0:
+                    break
+                pos += sub_len
+                if pos > n:
+                    return data
+            if label != 0xFE and not is_xmp:
+                out.extend(data[ext_start:pos])
+        elif intro == 0x2C:  # Image Descriptor
+            if pos + 10 > n:
+                return data
+            img_start = pos
+            img_packed = data[pos + 9]
+            pos += 10
+            if img_packed & 0x80:
+                lct_size = 3 * (2 ** ((img_packed & 0x07) + 1))
+                pos += lct_size
+            if pos >= n:
+                return data
+            pos += 1  # LZW minimum code size
+            while pos < n:
+                sub_len = data[pos]
+                pos += 1
+                if sub_len == 0:
+                    break
+                pos += sub_len
+                if pos > n:
+                    return data
+            out.extend(data[img_start:pos])
+        else:
+            return data
+    return bytes(out)
+
+
+def strip_svg_metadata(data: bytes) -> bytes:
+    text = data.decode("utf-8", errors="replace")
+    text = re.sub(r"<!--[\s\S]*?-->", "", text)
+    text = re.sub(r"<metadata\b[^>]*>[\s\S]*?</metadata>", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"<title\b[^>]*>[\s\S]*?</title>", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"<desc\b[^>]*>[\s\S]*?</desc>", "", text, flags=re.IGNORECASE)
+    text = re.sub(r'\s+(?:inkscape|sodipodi):[a-zA-Z0-9_.-]+="[^"]*"', "", text)
+    text = re.sub(r"\s+(?:inkscape|sodipodi):[a-zA-Z0-9_.-]+='[^']*'", "", text)
+    return text.encode("utf-8")
+
+
+def strip_image_metadata(raw_bytes: bytes, mime: str) -> bytes:
+    try:
+        if mime in ("image/jpeg", "image/jpg"):
+            return strip_jpeg_metadata(raw_bytes)
+        if mime == "image/png":
+            return strip_png_metadata(raw_bytes)
+        if mime == "image/webp":
+            return strip_webp_metadata(raw_bytes)
+        if mime == "image/gif":
+            return strip_gif_metadata(raw_bytes)
+        if mime == "image/svg+xml":
+            return strip_svg_metadata(raw_bytes)
+    except Exception:
+        return raw_bytes
+    return raw_bytes
+
+
 def handle_upload(payload: Any) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ApiError(HTTPStatus.BAD_REQUEST, "Upload payload must be a JSON object.")
-    filename = str(payload.get("filename") or "image").strip()
     data_url = str(payload.get("dataUrl") or "").strip()
     m = DATA_URL_RE.match(data_url)
     if not m:
@@ -479,31 +668,24 @@ def handle_upload(payload: Any) -> dict[str, Any]:
             "Image exceeds maximum allowed size of 8 MB.",
         )
 
-    orig_path = Path(Path(filename).name)
-    ext = (
-        ".jpeg"
-        if mime in ("image/jpeg", "image/jpg") and orig_path.suffix.lower() == ".jpeg"
-        else ALLOWED_UPLOAD_MIMES[mime]
-    )
-    safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "-", orig_path.stem).strip("-_").lower()[:50] or "upload"
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    cleaned_bytes = strip_image_metadata(raw_bytes, mime)
+    ext = ALLOWED_UPLOAD_MIMES[mime]
 
     with WRITE_LOCK:
         UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-        candidate = f"{stamp}-{safe_stem}{ext}"
+        candidate = f"{secrets.token_hex(8)}{ext}"
         dest = ensure_within(UPLOADS_DIR, UPLOADS_DIR / candidate)
-        counter = 1
         while dest.exists():
-            candidate = f"{stamp}-{safe_stem}-{counter}{ext}"
+            candidate = f"{secrets.token_hex(8)}{ext}"
             dest = ensure_within(UPLOADS_DIR, UPLOADS_DIR / candidate)
-            counter += 1
-        dest.write_bytes(raw_bytes)
+        dest.write_bytes(cleaned_bytes)
 
     return {
         "ok": True,
         "path": f"assets/uploads/{candidate}",
         "filename": candidate,
-        "bytes": len(raw_bytes),
+        "bytes": len(cleaned_bytes),
+        "metadataStripped": True,
     }
 
 

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T02:05:35Z",
+  "generatedAt": "2027-01-02T02:30:41Z",
   "repo": {
     "owner": "kenmiltonpanedatamog",
     "name": "Website1.0",
@@ -13,9 +13,10 @@
       "date": "2026-12-31",
       "lastEdited": "2027-01-01T10:05:35+08:00",
       "lastEditedSource": "git",
-      "lastCommit": "1cace30",
+      "lastCommit": "cc6c637",
       "summary": "What is information? Sutton say its the mind. The mind, accordingly, is defined as computational (rather than material) and purposive.",
       "wordCount": 274,
+      "links": [],
       "readingPeriod": "Dec 31, 2026",
       "sources": [
         "http://www.incompleteideas.net/IncIdeas/Information.html"
@@ -28,9 +29,10 @@
       "date": "2026-12-31",
       "lastEdited": "2027-01-01T10:05:35+08:00",
       "lastEditedSource": "git",
-      "lastCommit": "1cace30",
+      "lastCommit": "cc6c637",
       "summary": "Computers work differently than human brain. It is better in doing exactly one thing, that is, following instructions. The instructions or methods we use to…",
       "wordCount": 277,
+      "links": [],
       "readingPeriod": "Dec 31, 2026",
       "sources": [
         "http://www.incompleteideas.net/IncIdeas/BitterLesson.html"
@@ -46,6 +48,7 @@
       "lastCommit": "d406cbb",
       "summary": "I’m growing more convinced that we are living in a simulation, and AI is the evidence that it’s possible. Kidding aside, this recent AI incident really caught…",
       "wordCount": 536,
+      "links": [],
       "readingPeriod": "Dec 28-29, 2026",
       "sources": [
         "https://openai.com/index/surprising-agent-behavior-in-eim1/#citation-bottom-1"

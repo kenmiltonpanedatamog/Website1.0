@@ -6,6 +6,12 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#1e1e1e">
   <title>Reading — Ken</title>
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Reading — Ken">
+  <meta property="og:description" content="Reading reflection from Ken's personal website.">
+  <meta property="og:image" content="https://kenmiltonpanedatamog.github.io/Website1.0/assets/preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="application/atom+xml" title="Ken — Feed" href="feed.xml">
   <link rel="icon" href="assets/avatar.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -52,6 +58,18 @@
     <span id="footer-note">Plain HTML, CSS &amp; JS. Synced from GitHub.</span>
     <a id="footer-repo" href="https://github.com/kenmiltonpanedatamog/Website1.0" target="_blank" rel="noopener noreferrer">kenmiltonpanedatamog/Website1.0</a>
   </footer>
+
+  <!-- Native Image Lightbox -->
+  <dialog id="media-lightbox" class="lightbox" closedby="any" aria-labelledby="lightbox-title">
+    <div class="lightbox__head">
+      <h2 id="lightbox-title" class="lightbox__title" data-lightbox-title>Image</h2>
+      <form method="dialog">
+        <button type="submit" class="lightbox__close" aria-label="Close image preview">Esc</button>
+      </form>
+    </div>
+    <img class="lightbox__img" data-lightbox-img src="" alt="">
+    <p class="lightbox__caption" data-lightbox-caption></p>
+  </dialog>
 
   <script src="js/markdown.js"></script>
   <script src="js/github-blog.js"></script>

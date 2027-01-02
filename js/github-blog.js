@@ -142,6 +142,18 @@
           meta.date;
         const lastCommit = latestCommit && latestCommit.sha ? latestCommit.sha.slice(0, 7) : '';
 
+        const wikilinkSeen = new Set();
+        const links = [];
+        const rawLinks = parsed.body.match(/\[\[([^\]]+)\]\]/g) || [];
+        for (const rawLink of rawLinks) {
+          const target = rawLink.slice(2, -2).split('|')[0].trim();
+          const key = target.toLowerCase();
+          if (target && !wikilinkSeen.has(key)) {
+            wikilinkSeen.add(key);
+            links.push(target);
+          }
+        }
+
         const item = {
           slug: f.name.replace(/\.md$/, ''),
           file: f.path,
@@ -153,6 +165,7 @@
           lastCommit,
           summary: meta.summary ? String(meta.summary) : '',
           wordCount: parsed.body.trim() ? parsed.body.trim().split(/\s+/).length : 0,
+          links,
         };
         if (collection === 'projects') {
           item.link = meta.link ? String(meta.link) : meta.url ? String(meta.url) : '';

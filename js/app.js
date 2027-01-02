@@ -32,11 +32,53 @@
     return window.SiteApp.el(tag, { class: isError ? 'status-box status-box--error' : 'status-box' }, text);
   }
 
+  function updateQueryParams(updates) {
+    if (location.protocol === 'file:') return;
+    const params = new URLSearchParams(window.location.search);
+    for (const [key, val] of Object.entries(updates)) {
+      if (val) params.set(key, val);
+      else params.delete(key);
+    }
+    const qs = params.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    history.replaceState(null, '', nextUrl);
+  }
+
+  function bindSearchShortcuts(searchInput, onClear) {
+    if (!searchInput) return;
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      searchInput.focus();
+      if (typeof searchInput.select === 'function') searchInput.select();
+    });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (searchInput.value) {
+        searchInput.value = '';
+        if (typeof onClear === 'function') onClear();
+      } else {
+        searchInput.blur();
+      }
+    });
+  }
+
   /* ------------------------------------------------------------------------
      Home Page
      ------------------------------------------------------------------------ */
   async function initHome() {
     const lightbox = window.SiteApp.setupLightbox(document.getElementById('media-lightbox'));
+    const notesPromise = window.SiteApp.loadNotes();
     const site = await window.SiteApp.bootPublicShell({ lightbox });
     const gh = site && site.github;
 
@@ -79,7 +121,7 @@
         const gridEl = document.getElementById('note-preview-grid');
         if (!gridEl) return;
         try {
-          const pins = await window.SiteApp.loadNotes();
+          const pins = await notesPromise;
           const homeNotes = (Array.isArray(pins) ? pins : []).filter((p) => Boolean(p.pinnedHome));
           if (homeNotes.length === 0) {
             gridEl.replaceChildren(statusNode('div', 'No notes are pinned to the homepage yet.', false));
@@ -142,8 +184,12 @@
         items = orderItems(items, order, 'slug');
       }
 
+      const initialQuery = (new URLSearchParams(window.location.search).get('q') || '').trim();
+      if (searchInput && initialQuery) searchInput.value = initialQuery;
+
       function renderFiltered() {
         const query = searchInput ? (searchInput.value || '').trim().toLowerCase() : '';
+        updateQueryParams({ q: searchInput ? searchInput.value.trim() : '' });
         const filtered = query
           ? items.filter((item) => {
               const sourcesText = Array.isArray(item.sources) ? item.sources.join(' ') : '';
@@ -177,6 +223,7 @@
 
       if (searchInput) {
         searchInput.oninput = () => renderFiltered();
+        bindSearchShortcuts(searchInput, () => renderFiltered());
       }
       renderFiltered();
     } catch (err) {
@@ -190,6 +237,7 @@
      ------------------------------------------------------------------------ */
   async function initNotes() {
     const lightbox = window.SiteApp.setupLightbox(document.getElementById('media-lightbox'));
+    const notesPromise = window.SiteApp.loadNotes();
     const site = await window.SiteApp.bootPublicShell({ titlePrefix: 'Notes', lightbox });
     renderSectionAbout('notes', site);
 
@@ -197,12 +245,26 @@
     const countEl = document.getElementById('notes-count');
     const searchInput = document.getElementById('note-search');
     const activeBtn = document.querySelector('[data-note-type][aria-pressed="true"]');
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramType = (urlParams.get('type') || '').trim().toLowerCase();
+    const paramQuery = (urlParams.get('q') || '').trim();
     let allNotes = [];
-    let activeType = (activeBtn && activeBtn.dataset.noteType) || 'all';
+    let activeType =
+      paramType === 'all' || window.SiteApp.ALLOWED_NOTE_TYPES.has(paramType)
+        ? paramType
+        : (activeBtn && activeBtn.dataset.noteType) || 'all';
+    if (searchInput && paramQuery) searchInput.value = paramQuery;
     let searchQuery = searchInput ? (searchInput.value || '').trim().toLowerCase() : '';
+
+    const initialTypeBtns = document.querySelectorAll('[data-note-type]');
+    initialTypeBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.noteType === activeType ? 'true' : 'false'));
 
     function renderNotes() {
       if (!board) return;
+      updateQueryParams({
+        q: searchInput ? searchInput.value.trim() : '',
+        type: activeType !== 'all' ? activeType : '',
+      });
       const filtered = allNotes.filter((pin) => {
         if (activeType !== 'all' && pin.type !== activeType) return false;
         if (searchQuery) {
@@ -228,7 +290,7 @@
     }
 
     try {
-      const rawPins = await window.SiteApp.loadNotes();
+      const rawPins = await notesPromise;
       allNotes = (Array.isArray(rawPins) ? rawPins : []).map((p) => ({
         ...p,
         type: window.SiteApp.ALLOWED_NOTE_TYPES.has(p.type) ? p.type : 'note',
@@ -248,6 +310,10 @@
           searchQuery = (e.target.value || '').trim().toLowerCase();
           renderNotes();
         };
+        bindSearchShortcuts(searchInput, () => {
+          searchQuery = '';
+          renderNotes();
+        });
       }
 
       renderNotes();
@@ -279,6 +345,7 @@
     const label = isProject ? 'Project' : isReading ? 'Reading' : 'Essay';
     const grid = document.getElementById(`${kind}-grid`);
     const header = document.getElementById(`${kind}-header`);
+    const lightbox = window.SiteApp.setupLightbox(document.getElementById('media-lightbox'));
     const { el } = window.SiteApp;
     const { escapeHtml: esc, sanitizeUrl } = window.ObsidianMarkdown;
 
@@ -486,6 +553,79 @@
       grid.replaceChildren(header, template.content);
       window.ObsidianMarkdown.wireCopyButtons(grid);
 
+      // Wire inline article images to the native lightbox
+      grid.querySelectorAll('img').forEach((img) => {
+        if (header.contains(img) || img.closest('a')) return;
+        const fig = img.closest('figure');
+        const capEl = fig ? fig.querySelector('figcaption') : null;
+        const openImg = () =>
+          lightbox.open({
+            title: img.alt || 'Image',
+            image: img.getAttribute('src') || img.src,
+            caption: capEl ? capEl.textContent : '',
+          });
+        img.setAttribute('tabindex', '0');
+        img.setAttribute('role', 'button');
+        img.setAttribute('aria-label', `Inspect image: ${img.alt || 'Article image'}`);
+        img.addEventListener('click', openImg);
+        img.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openImg();
+          }
+        });
+      });
+
+      // Build sticky Table of Contents for documents with 2+ headings
+      const oldToc = header.querySelector('.reader-toc');
+      if (oldToc) oldToc.remove();
+      const headings = Array.from(grid.querySelectorAll('h2[id], h3[id]')).filter((h) => !header.contains(h));
+      if (headings.length >= 2) {
+        const tocLinks = new Map();
+        const tocNav = el(
+          'nav',
+          { class: 'reader-toc', 'aria-label': 'Table of contents' },
+          el('div', { class: 'reader-toc__title' }, 'On this page'),
+          el(
+            'ul',
+            { class: 'reader-toc__list' },
+            headings.map((h) => {
+              const link = el(
+                'a',
+                {
+                  class: h.tagName === 'H3' ? 'reader-toc__link reader-toc__link--sub' : 'reader-toc__link',
+                  href: `#${h.id}`,
+                },
+                h.textContent.trim()
+              );
+              tocLinks.set(h.id, link);
+              return el('li', null, link);
+            })
+          )
+        );
+        header.append(tocNav);
+
+        if (typeof IntersectionObserver === 'function') {
+          const setActive = (id) => {
+            tocLinks.forEach((a, key) => {
+              const active = key === id;
+              a.classList.toggle('is-active', active);
+              if (active) a.setAttribute('aria-current', 'location');
+              else a.removeAttribute('aria-current');
+            });
+          };
+          setActive(headings[0].id);
+          const observer = new IntersectionObserver(
+            (entries) => {
+              const visible = entries.find((entry) => entry.isIntersecting);
+              if (visible) setActive(visible.target.id);
+            },
+            { rootMargin: '0px 0px -70% 0px', threshold: 0 }
+          );
+          headings.forEach((h) => observer.observe(h));
+        }
+      }
+
       // Cross-collection backlinks (Linked Mentions)
       const candidates = [
         ...allReading.filter((r) => !isReading || r.slug !== currentEntry.slug),
@@ -501,6 +641,12 @@
         const linking = [];
         await Promise.all(
           candidates.map(async (other) => {
+            if (Array.isArray(other.links)) {
+              if (other.links.some((t) => needles.includes(String(t).trim().toLowerCase()))) {
+                linking.push(other);
+              }
+              return;
+            }
             try {
               const md = await window.GitHubBlog.loadMarkdownFile(
                 other,

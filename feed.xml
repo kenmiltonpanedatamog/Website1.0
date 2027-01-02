@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Ken</title>
+  <id>https://kenmiltonpanedatamog.github.io/Website1.0/</id>
+  <link href="https://kenmiltonpanedatamog.github.io/Website1.0/" />
+  <link href="https://kenmiltonpanedatamog.github.io/Website1.0/feed.xml" rel="self" />
+  <updated>2027-01-01T10:05:35+08:00</updated>
+  <entry>
+    <title>On 'Information'</title>
+    <id>https://kenmiltonpanedatamog.github.io/Website1.0/reading?slug=2026-12-31-on-information</id>
+    <link href="https://kenmiltonpanedatamog.github.io/Website1.0/reading?slug=2026-12-31-on-information" />
+    <published>2026-12-31T00:00:00Z</published>
+    <updated>2027-01-01T10:05:35+08:00</updated>
+    <category term="reading" />
+    <summary>What is information? Sutton say its the mind. The mind, accordingly, is defined as computational (rather than material) and purposive.</summary>
+  </entry>
+  <entry>
+    <title>On 'The Bitter Lesson'</title>
+    <id>https://kenmiltonpanedatamog.github.io/Website1.0/reading?slug=2026-12-31-on-the-bitter-lesson</id>
+    <link href="https://kenmiltonpanedatamog.github.io/Website1.0/reading?slug=2026-12-31-on-the-bitter-lesson" />
+    <published>2026-12-31T00:00:00Z</published>
+    <updated>2027-01-01T10:05:35+08:00</updated>
+    <category term="reading" />
+    <summary>Computers work differently than human brain. It is better in doing exactly one thing, that is, following instructions. The instructions or methods we use to…</summary>
+  </entry>
+  <entry>
+    <title>On ‘A sonnet for another machine’</title>
+    <id>https://kenmiltonpanedatamog.github.io/Website1.0/reading?slug=2026-12-29-on-a-sonnet-for-another-machine</id>
+    <link href="https://kenmiltonpanedatamog.github.io/Website1.0/reading?slug=2026-12-29-on-a-sonnet-for-another-machine" />
+    <published>2026-12-29T00:00:00Z</published>
+    <updated>2026-12-30T00:27:55+08:00</updated>
+    <category term="reading" />
+    <summary>I’m growing more convinced that we are living in a simulation, and AI is the evidence that it’s possible. Kidding aside, this recent AI incident really caught…</summary>
+  </entry>
+  <entry>
+    <title>QuickNote</title>
+    <id>https://kenmiltonpanedatamog.github.io/Website1.0/project?slug=2026-12-27-quicknote</id>
+    <link href="https://kenmiltonpanedatamog.github.io/Website1.0/project?slug=2026-12-27-quicknote" />
+    <published>2026-12-27T00:00:00Z</published>
+    <updated>2026-12-30T00:35:52+08:00</updated>
+    <category term="project" />
+    <summary>Cross-platform Markdown quick note composer with a global hotkey, daily notes, slash commands, and optional typewriter sounds.</summary>
+  </entry>
+</feed>

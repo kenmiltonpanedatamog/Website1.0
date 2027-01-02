@@ -268,7 +268,7 @@
     if (!file) return null;
     if (file.size > 8 * 1024 * 1024) throw new Error('Image exceeds the 8 MB upload limit.');
     const dataUrl = await fileToDataUrl(file);
-    const res = await apiRequest('/api/upload', { method: 'POST', body: { filename: file.name, dataUrl } });
+    const res = await apiRequest('/api/upload', { method: 'POST', body: { dataUrl } });
     return res.path;
   }
 

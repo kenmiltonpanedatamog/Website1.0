@@ -1,8 +1,8 @@
-<img src="assets/avatar.svg" alt="Website 1.0 logo" width="64" />
+<img src="assets/avatar.svg" alt="Website 1.0 logo" width="48" />
 
 # Website 1.0
 
-Personal website with an Obsidian Dark blog synced from GitHub Markdown essays and projects, a notes, and a local publishing studio.
+A minimal Obsidian Dark personal site for projects, readings, essays, and notes—synced from GitHub Markdown with a local publishing studio.
 
 [Live Demo](https://kenmiltonpanedatamog.github.io/Website1.0/)
 
@@ -10,18 +10,14 @@ Personal website with an Obsidian Dark blog synced from GitHub Markdown essays a
 
 ## Features
 
-- **Obsidian Dark reading experience** — Split-grid layout across Home, Essays, Projects, and Notes with `##` side-margin headings, `[[Wikilinks]]`, Linked Mentions backlinks, callouts, syntax-highlighted code blocks with copy buttons, tables, task lists, `==highlights==`, and footnotes.
-- **GitHub-backed content** — Loads Markdown essays and projects from manifest indexes (`essays/index.json`, `projects/index.json`) with live GitHub API fallback and `sessionStorage` caching.
-- **Git-derived timestamps** — `scripts/build_essays_index.py` records each entry's last-edited timestamp and short commit hash from Git history.
-- **Searchable notes** — Filterable notes, links, and images managed in `data/notes.json` with a native lightbox.
-- **Local publishing studio** — `./edit` launches a `127.0.0.1`-only editor and live preview (automatically excluded from GitHub Pages builds).
+- **Obsidian Dark reading layout** — Split-grid pages for Home, Projects, Readings, Essays, and Notes with `[[Wikilinks]]`, backlinks, callouts, code blocks, and footnotes.
+- **Markdown from GitHub** — Loads entries from `projects/`, `readings/`, and `essays/` using generated index manifests with live GitHub API fallback.
+- **Notes & lightbox** — Filterable notes, links, and images stored in `data/notes.json`.
+- **Local studio** — `./edit` opens a `127.0.0.1` editor with live preview (excluded from deployed builds).
 
-## Prerequisites
+## Run Locally
 
-- **Python 3** (standard library only; no external packages required)
-- **Git** (optional for Git-backed `lastEdited` metadata)
-
-## Installation
+Requires **Python 3** (standard library only). **Git** is optional for last-edited timestamps.
 
 ```bash
 git clone https://github.com/kenmiltonpanedatamog/Website1.0.git
@@ -29,9 +25,9 @@ cd Website1.0
 ./edit
 ```
 
-This opens **Website 1.0 Studio** at `http://127.0.0.1:4173/editor/` and the live preview at `http://127.0.0.1:4173/`. Pass `--no-open --port 8080` to change the port or skip opening a browser.
+Opens the studio at `http://127.0.0.1:4173/editor/` and live preview at `http://127.0.0.1:4173/`. Pass `--no-open --port 8080` or set `PORT` to customize.
 
-To preview the static site without the studio:
+To serve the static site directly:
 
 ```bash
 python3 scripts/build_essays_index.py
@@ -40,15 +36,12 @@ python3 -m http.server 8000
 
 ## Configuration
 
-Site profile, bio, avatar, socials, and GitHub repository settings live in `data/site.json`, and notes items live in `data/notes.json`. Add Markdown entries with `title` and `date` YAML frontmatter under `essays/` or `projects/` (plus optional `summary`, `link` for projects, and `draft: true`).
+- Site profile, bio, avatar, socials, and section intros: `data/site.json`
+- Notes and references: `data/notes.json`
+- Entries: Markdown files with `title` and `date` frontmatter inside `projects/`, `readings/`, or `essays/`
 
-| Variable | Description |
-| --- | --- |
-| `PORT` | Optional default port for `./edit` (defaults to `4173`). |
-
-Pushes to `main` automatically rebuild indexes, stamp CSS/JS asset URLs, and deploy `_site/` via `.github/workflows/deploy.yml`.
+Pushes to `main` rebuild indexes and deploy via `.github/workflows/deploy.yml`.
 
 ## Tech Stack
 
-- Plain HTML, CSS, and vanilla JavaScript (zero build step, zero runtime dependencies)
-- Python 3 standard library (`scripts/build_essays_index.py`, `editor/`), GitHub Actions & GitHub Pages
+Plain HTML, CSS, vanilla JavaScript, Python 3 stdlib, GitHub Actions, and GitHub Pages.
